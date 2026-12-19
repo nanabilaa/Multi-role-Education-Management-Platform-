@@ -19,6 +19,7 @@ export default function GamePlayer({ gameId, studentId, studentName }: Props) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<number | null>(null)
+  const [pendingReview, setPendingReview] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -50,8 +51,9 @@ export default function GamePlayer({ gameId, studentId, studentName }: Props) {
     if (!event.data || event.data.type !== 'CBS_GAME_FINISHED') return
     if (finishedRef.current || !attemptId) return
 
-    const rawScore = Number(event.data.score)
-    if (!Number.isFinite(rawScore) || rawScore < 0 || rawScore > 100000) {
+    const requiresReview = Boolean(event.data.requiresReview)
+    const rawScore = Number(event.data.score ?? 0)
+    if (!requiresReview && (!Number.isFinite(rawScore) || rawScore < 0 || rawScore > 100000)) {
       setError('Quiz & TO mengirim skor yang tidak valid.')
       return
     }
@@ -68,16 +70,22 @@ export default function GamePlayer({ gameId, studentId, studentName }: Props) {
         body: JSON.stringify({
           attemptId,
           studentId,
-          score: Math.round(rawScore),
+          requiresReview,
+          score: requiresReview ? null : Math.round(rawScore),
           durationSeconds,
           totalQuestions: event.data.totalQuestions ?? null,
           wrongCount: event.data.wrongCount ?? null,
           mistakes: Array.isArray(event.data.mistakes) ? event.data.mistakes : null,
+          essayAnswers: Array.isArray(event.data.essayAnswers) ? event.data.essayAnswers : null,
         }),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Skor gagal disimpan.')
-      setResult(Number(data.result.score))
+      if (data.result?.status === 'pending_review') {
+        setPendingReview(true)
+      } else {
+        setResult(Number(data.result.score))
+      }
     } catch (err) {
       finishedRef.current = false
       setError(err instanceof Error ? err.message : 'Skor gagal disimpan.')
@@ -147,6 +155,20 @@ export default function GamePlayer({ gameId, studentId, studentName }: Props) {
       {saving && (
         <div className="flex items-center gap-2 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm font-semibold text-blue-800">
           <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan skor...
+        </div>
+      )}
+
+      {pendingReview && (
+        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-5">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="h-7 w-7 text-amber-700" />
+            <div>
+              <h2 className="font-black text-amber-950">Jawaban Uraian Terkirim!</h2>
+              <p className="text-sm text-amber-800">
+                Jawaban {studentName} sedang menunggu koreksi dari tentor. Notifikasi akan dikirim setelah nilai keluar.
+              </p>
+            </div>
+          </div>
         </div>
       )}
 

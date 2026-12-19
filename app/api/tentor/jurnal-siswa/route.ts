@@ -1,6 +1,8 @@
 // app/api/tentor/jurnal-siswa/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { sendNotifications } from '@/lib/notifications'
 
 export const dynamic = 'force-dynamic'
 
@@ -169,6 +171,29 @@ export async function POST(request: NextRequest) {
     if (newPath && oldPath && oldPath !== newPath && ownedPath(oldPath, userId)) {
       const { error: cleanupError } = await supabase.storage.from(BUCKET).remove([oldPath])
       if (cleanupError) console.error('[JURNAL SISWA CLEANUP]', cleanupError)
+    }
+
+    const admin = createAdminClient()
+    const { data: siswaInfo } = await admin
+      .from('siswa')
+      .select('nama, ortu_id')
+      .eq('id', siswaId)
+      .maybeSingle()
+
+    if (siswaInfo?.ortu_id) {
+      const noteText =
+        typeof body.catatan === 'string' && body.catatan.trim()
+          ? `: ${body.catatan.trim().slice(0, 80)}`
+          : '.'
+      await sendNotifications([
+        {
+          userId: siswaInfo.ortu_id,
+          title: 'Update Jurnal Belajar Anak',
+          body: `${siswaInfo.nama} telah menyelesaikan sesi/tugas belajar${noteText}`,
+          type: 'jurnal',
+          link: '/ortu/jurnal',
+        },
+      ])
     }
 
     return NextResponse.json({ success: true, jurnalSiswaId: saved.id, fotoUrl, fotoPath })

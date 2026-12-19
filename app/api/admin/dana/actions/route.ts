@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleContext } from '@/lib/authz'
+import { sendNotifications } from '@/lib/notifications'
 
 async function callDanaAction(action: string, payload: Record<string, unknown>, userId: string) {
   const supabase = createAdminClient()
@@ -31,6 +32,38 @@ async function callDanaAction(action: string, payload: Record<string, unknown>, 
         p_items: payload.p_items,
       })
       if (error) return { error: error.message, status: 500 }
+
+      const items = Array.isArray(payload.p_items) ? payload.p_items : []
+      const studentIds = Array.from(
+        new Set(items.map((item: Record<string, unknown>) => String(item.siswa_id || '')).filter(Boolean))
+      )
+      if (studentIds.length > 0) {
+        const { data: students } = await supabase
+          .from('siswa')
+          .select('id, nama, ortu_id')
+          .in('id', studentIds)
+        const notifications = (students ?? [])
+          .filter((s) => Boolean(s.ortu_id))
+          .map((s) => ({
+            userId: String(s.ortu_id),
+            title: 'Tagihan Baru Tersedia',
+            body: `Tagihan baru untuk ${s.nama} telah diterbitkan. Silakan cek detail pembayaran.`,
+            type: 'tagihan' as const,
+            link: '/ortu/tagihan',
+          }))
+        await sendNotifications(notifications)
+      } else if (payload.p_ortu_id) {
+        await sendNotifications([
+          {
+            userId: String(payload.p_ortu_id),
+            title: 'Tagihan Baru Tersedia',
+            body: 'Faktur tagihan bimbel baru telah diterbitkan. Silakan cek menu Tagihan.',
+            type: 'tagihan',
+            link: '/ortu/tagihan',
+          },
+        ])
+      }
+
       return { invoiceId }
     }
 
@@ -97,6 +130,34 @@ async function callDanaAction(action: string, payload: Record<string, unknown>, 
       }))
       const { error } = await supabase.from('spp').insert(insertRows)
       if (error) return { error: error.message, status: 500 }
+
+      const studentIds = Array.from(
+        new Set(insertRows.map((row) => String((row as Record<string, unknown>).siswa_id || '')).filter(Boolean))
+      )
+      if (studentIds.length > 0) {
+        const { data: students } = await supabase
+          .from('siswa')
+          .select('id, nama, ortu_id')
+          .in('id', studentIds)
+        const rowByStudent = new Map<string, Record<string, unknown>>(
+          insertRows.map((row) => [String((row as Record<string, unknown>).siswa_id || ''), row])
+        )
+        const notifications = (students ?? [])
+          .filter((s) => Boolean(s.ortu_id))
+          .map((s) => {
+            const bill = rowByStudent.get(s.id)
+            const nominal = Number(bill?.nominal || 0).toLocaleString('id-ID')
+            return {
+              userId: String(s.ortu_id),
+              title: 'Tagihan SPP Baru',
+              body: `Tagihan SPP untuk ${s.nama} sebesar Rp${nominal} telah terbit.`,
+              type: 'tagihan' as const,
+              link: '/ortu/tagihan',
+            }
+          })
+        await sendNotifications(notifications)
+      }
+
       return { ok: true }
     }
 

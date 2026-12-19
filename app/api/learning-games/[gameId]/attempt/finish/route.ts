@@ -1,5 +1,6 @@
 import { hasActiveRole } from '@/lib/authz'
 import { createClient } from '@/lib/supabase/server'
+import { sendNotifications } from '@/lib/notifications'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function POST(
@@ -14,7 +15,18 @@ export async function POST(
     const body = await request.json()
     const attemptId = String(body?.attemptId || '').trim()
     const studentId = String(body?.studentId || '').trim()
-    const score = Number(body?.score)
+    const requiresReview = Boolean(body?.requiresReview)
+    const essayAnswers = Array.isArray(body?.essayAnswers)
+      ? body.essayAnswers.slice(0, 100).map((item: any, idx: number) => ({
+          number: Number.isInteger(Number(item?.number)) ? Number(item.number) : idx + 1,
+          question: String(item?.question ?? '').slice(0, 1000),
+          answer: String(item?.answer ?? '').slice(0, 4000),
+        }))
+      : null
+    const rawScore = body?.score
+    const score = requiresReview
+      ? null
+      : Number(rawScore)
     const durationSeconds = Number(body?.durationSeconds)
     const rawTotal = body?.totalQuestions
     const rawWrong = body?.wrongCount
@@ -35,8 +47,14 @@ export async function POST(
         }))
       : null
 
-    if (!attemptId || !studentId || !Number.isInteger(score) || score < 0 || score > 100000) {
+    if (!attemptId || !studentId) {
+      return NextResponse.json({ error: 'Data sesi tidak lengkap.' }, { status: 400 })
+    }
+    if (!requiresReview && (score === null || !Number.isInteger(score) || score < 0 || score > 100000)) {
       return NextResponse.json({ error: 'Data skor tidak valid.' }, { status: 400 })
+    }
+    if (requiresReview && (!essayAnswers || essayAnswers.length === 0)) {
+      return NextResponse.json({ error: 'Jawaban uraian tidak boleh kosong.' }, { status: 400 })
     }
     if (!Number.isInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 43200) {
       return NextResponse.json({ error: 'Durasi permainan tidak valid.' }, { status: 400 })
@@ -65,21 +83,39 @@ export async function POST(
       .update({
         score,
         duration_seconds: durationSeconds,
-        total_questions: totalQuestions,
-        wrong_count: wrongCount ?? (mistakes ? mistakes.length : null),
+        total_questions: totalQuestions ?? (essayAnswers ? essayAnswers.length : null),
+        wrong_count: requiresReview ? null : (wrongCount ?? (mistakes ? mistakes.length : null)),
         mistakes,
-        status: 'completed',
+        essay_answers: essayAnswers,
+        status: requiresReview ? 'pending_review' : 'completed',
         finished_at: new Date().toISOString(),
       })
       .eq('id', attempt.id)
       .eq('account_id', user.id)
       .eq('status', 'started')
-      .select('id, score, duration_seconds, total_questions, wrong_count, mistakes, finished_at')
+      .select('id, score, status, duration_seconds, total_questions, wrong_count, mistakes, finished_at')
       .single()
 
     if (error || !updated) {
       return NextResponse.json({ error: error?.message || 'Skor gagal disimpan.' }, { status: 400 })
     }
+
+    const [{ data: student }, { data: game }] = await Promise.all([
+      supabase.from('siswa').select('nama').eq('id', studentId).maybeSingle(),
+      supabase.from('learning_games').select('title').eq('id', params.gameId).maybeSingle(),
+    ])
+
+    await sendNotifications([
+      {
+        userId: user.id,
+        title: requiresReview ? 'Jawaban Uraian Terkirim' : 'Kuis Selesai Dikerjakan',
+        body: requiresReview
+          ? `${student?.nama ?? 'Ananda'} telah mengirim jawaban uraian untuk ${game?.title ?? 'Quiz & TO'}. Menunggu koreksi tentor.`
+          : `${student?.nama ?? 'Ananda'} baru saja menyelesaikan ${game?.title ?? 'Quiz & TO'} dengan skor ${updated.score}.`,
+        type: 'game',
+        link: '/ortu/games/leaderboard',
+      },
+    ])
 
     return NextResponse.json({ success: true, result: updated })
   } catch (error) {

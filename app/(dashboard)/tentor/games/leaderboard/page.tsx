@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, ChevronDown, Trophy } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import ExportDocumentButtons from '@/components/ui/ExportDocumentButtons'
+import EssayReviewQueue, { type PendingEssayAttempt } from '@/components/tentor/EssayReviewQueue'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +19,7 @@ export default async function TentorLearningGamesLeaderboardPage() {
   if (!user) redirect('/login')
 
   const admin = createAdminClient()
-  const [{ data, error }, { data: recentAttempts, error: recentError }] = await Promise.all([
+  const [{ data, error }, { data: recentAttempts, error: recentError }, { data: pendingEssays }] = await Promise.all([
     supabase.rpc('get_learning_game_leaderboard', { p_game_id: null }),
     admin
       .from('learning_game_attempts')
@@ -26,6 +27,12 @@ export default async function TentorLearningGamesLeaderboardPage() {
       .eq('status', 'completed')
       .order('finished_at', { ascending: false })
       .limit(20),
+    admin
+      .from('learning_game_attempts')
+      .select('id, finished_at, total_questions, essay_answers, game:learning_games(title), student:siswa(kode_siswa, nama, kelas)')
+      .eq('status', 'pending_review')
+      .order('finished_at', { ascending: false })
+      .limit(30),
   ])
 
   return (
@@ -69,6 +76,8 @@ export default async function TentorLearningGamesLeaderboardPage() {
           <p className="mt-3 text-sm text-white/80">Pantau akumulasi skor terbaik siswa dari seluruh Quiz &amp; TO CBS.</p>
         </section>
 
+        <EssayReviewQueue initialAttempts={(pendingEssays ?? []) as PendingEssayAttempt[]} />
+
         <section className="overflow-hidden rounded-3xl border border-[#DDE9DB] bg-white shadow-sm">
           {error ? (
             <p className="p-6 text-sm text-amber-800">Leaderboard belum tersedia. Jalankan scripts/migration_learning_games.sql.</p>
@@ -111,6 +120,8 @@ export default async function TentorLearningGamesLeaderboardPage() {
             </div>
           )}
         </section>
+
+        <EssayReviewQueue initialAttempts={(pendingEssays ?? []) as PendingEssayAttempt[]} />
 
         <section className="overflow-hidden rounded-3xl border border-[#DDE9DB] bg-white shadow-sm">
           <div className="flex items-center gap-2 border-b border-slate-100 p-5">

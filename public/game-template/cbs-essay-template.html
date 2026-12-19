@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Template Soal Uraian CBS</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; font-family: Arial, sans-serif; background: #f1f7f2; color: #153b2d; }
+    .app { max-width: 700px; margin: 24px auto; padding: 28px; border-radius: 24px; background: white; box-shadow: 0 12px 35px #153b2d14; }
+    .muted { color: #64748b; }
+    .question-box { margin: 18px 0; padding: 16px; border: 1px solid #d9e6dc; border-radius: 16px; background: #f8faf7; }
+    textarea { width: 100%; min-height: 96px; margin-top: 10px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 12px; font-family: inherit; font-size: 14px; resize: vertical; }
+    button.primary { border: 0; border-radius: 12px; padding: 13px 20px; background: #0b513b; color: white; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <p class="muted">CBS Interactive Learning Games · Soal Uraian</p>
+    <h1 id="title">Latihan Soal Uraian</h1>
+    <p id="welcome" class="muted">Tuliskan jawaban uraian Anda dengan jelas lalu kirim ke tentor.</p>
+
+    <form id="essay-form">
+      <div id="questions-container"></div>
+      <button id="submit-btn" type="submit" class="primary">Kirim Jawaban ke Tentor</button>
+    </form>
+
+    <section id="result" class="hidden">
+      <h2>Jawaban terkirim!</h2>
+      <p class="muted">Jawaban uraian Anda sedang menunggu koreksi dari tentor.</p>
+    </section>
+  </main>
+
+  <script>
+    // Ubah daftar soal uraian sesuai materi pelajaran.
+    const questions = [
+      { number: 1, question: "Jelaskan perbedaan antara perubahan fisika dan perubahan kimia beserta masing-masing 2 contohnya!" },
+      { number: 2, question: "Sebuah persegi panjang memiliki keliling 48 cm dan panjang 15 cm. Hitunglah luas persegi panjang tersebut beserta langkah-langkahnya!" }
+    ];
+
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === "CBS_GAME_INIT") {
+        document.getElementById("welcome").textContent =
+          "Semangat mengerjakan, " + (event.data.studentName || "Siswa") + "!";
+      }
+    });
+
+    const container = document.getElementById("questions-container");
+    questions.forEach((item, idx) => {
+      const box = document.createElement("div");
+      box.className = "question-box";
+      box.innerHTML = `
+        <strong>Soal ${item.number}</strong>
+        <p>${item.question}</p>
+        <textarea id="ans-${idx}" required placeholder="Tulis jawaban uraian di sini..."></textarea>
+      `;
+      container.appendChild(box);
+    });
+
+    document.getElementById("essay-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const submitBtn = document.getElementById("submit-btn");
+      submitBtn.disabled = true;
+
+      const essayAnswers = questions.map((item, idx) => ({
+        number: item.number,
+        question: item.question,
+        answer: document.getElementById("ans-" + idx).value.trim()
+      }));
+
+      window.parent.postMessage(
+        {
+          type: "CBS_GAME_FINISHED",
+          requiresReview: true,
+          totalQuestions: questions.length,
+          essayAnswers
+        },
+        "*"
+      );
+
+      document.getElementById("essay-form").classList.add("hidden");
+      document.getElementById("result").classList.remove("hidden");
+    });
+  </script>
+</body>
+</html>

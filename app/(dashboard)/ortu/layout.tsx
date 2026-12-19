@@ -4,6 +4,7 @@ import OrtuSidebar from '@/components/ortu/OrtuSidebar'
 import { getRoleContext } from '@/lib/authz'
 import RoleSwitcher from '@/components/RoleSwitcher'
 import MobileLogoutButton from '@/components/ortu/MobileLogoutButton'
+import OrtuNotificationCenter from '@/components/notifications/OrtuNotificationCenter'
 import Link from 'next/link'
 import {
   BookOpenCheck,
@@ -39,8 +40,11 @@ export default async function OrtuLayout({
         <OrtuSidebar roles={roleContext.roles} />
 
         <main className="min-w-0 flex-1 pb-20 md:pb-0">
-          <div className="flex justify-end px-4 pt-3 lg:hidden">
-            <RoleSwitcher roles={roleContext.roles} activeRole="ortu" variant="light" />
+          <div className="flex items-center justify-end gap-2 px-4 pt-3 lg:px-8">
+            <div className="lg:hidden">
+              <RoleSwitcher roles={roleContext.roles} activeRole="ortu" variant="light" />
+            </div>
+            <OrtuNotificationCenter />
           </div>
           {children}
         </main>

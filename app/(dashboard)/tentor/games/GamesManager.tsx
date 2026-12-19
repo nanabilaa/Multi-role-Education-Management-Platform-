@@ -76,9 +76,14 @@ export default function GamesManager({ initialGames }: { initialGames: Game[] })
           <div>
             <h2 className="text-lg font-black text-slate-900">Upload Quiz &amp; TO HTML</h2>
             <p className="text-sm text-slate-500">Unggah Quiz &amp; TO interaktif yang sudah siap dikerjakan.</p>
-            <a href="/game-template/cbs-quiz-template.html" download className="mt-1 inline-block text-xs font-bold text-emerald-800 hover:underline">
-              Unduh template HTML contoh
-            </a>
+            <div className="mt-1 flex flex-wrap gap-3">
+              <a href="/game-template/cbs-quiz-template.html" download className="inline-block text-xs font-bold text-emerald-800 hover:underline">
+                Unduh template Pilihan Ganda
+              </a>
+              <a href="/game-template/cbs-essay-template.html" download className="inline-block text-xs font-bold text-amber-800 hover:underline">
+                Unduh template Soal Uraian
+              </a>
+            </div>
           </div>
         </div>
 
