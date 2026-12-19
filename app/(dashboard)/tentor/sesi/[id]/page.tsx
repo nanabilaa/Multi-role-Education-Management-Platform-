@@ -58,20 +58,12 @@ export default async function SesiDetailPage({
 
         <div className="flex gap-3">
           {!isClosed && (
-            <>
-              <Link
-                href={`/tentor/sesi/${sesi.id}/edit`}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Edit Sesi
-              </Link>
-              <Link
-                href={`/tentor/sesi/${sesi.id}/masuk`}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Masuk Sesi
-              </Link>
-            </>
+            <Link
+              href={`/tentor/sesi/${sesi.id}/edit`}
+              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Edit Sesi
+            </Link>
           )}
           <Link
             href={`/tentor/sesi/${sesi.id}/jurnal`}

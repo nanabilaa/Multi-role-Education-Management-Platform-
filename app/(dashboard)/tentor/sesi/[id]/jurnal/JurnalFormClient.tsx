@@ -211,7 +211,7 @@ export default function JurnalFormClient({
       ref={formRef}
       className="space-y-6"
       encType="multipart/form-data"
-      onSubmit={(e) => handleSubmit(e, 'save')}
+      onSubmit={(e) => handleSubmit(e, 'close')}
     >
       <input type="hidden" name="sesi_id" value={sesiId} />
       <input type="hidden" name="jurnal_id" value={existingJurnalId || ''} />
@@ -255,22 +255,6 @@ export default function JurnalFormClient({
       {/* Submit buttons */}
       {!isSelesai && (
         <div className="flex justify-end gap-3">
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={(e) => handleSubmit(e as unknown as React.FormEvent, 'save')}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Menyimpan...
-              </>
-            ) : (
-              'Simpan Draft'
-            )}
-          </button>
-
           <button
             type="button"
             disabled={isSubmitting}

@@ -101,7 +101,7 @@ export default function TentorJadwalPage() {
                   ) : sesi.status === 'selesai' ? (
                     <Link href={`/tentor/sesi/${sesi.id}/jurnal`} style={{ fontSize: 10, color: '#2557d6', textDecoration: 'none', fontWeight: 500 }}>Isi Jurnal →</Link>
                   ) : (
-                    <Link href={`/tentor/sesi/${sesi.id}/masuk`} style={{ fontSize: 10, color: '#1a3a8f', textDecoration: 'none', fontWeight: 500 }}>Masuk Sesi →</Link>
+                    <Link href={`/tentor/sesi/${sesi.id}/jurnal`} style={{ fontSize: 10, color: '#1a3a8f', textDecoration: 'none', fontWeight: 500 }}>{sesi.status === 'selesai' ? 'Lihat Jurnal →' : 'Isi Jurnal →'}</Link>
                   )}
                 </div>
               </div>

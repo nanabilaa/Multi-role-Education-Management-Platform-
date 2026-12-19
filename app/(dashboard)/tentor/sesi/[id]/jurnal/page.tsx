@@ -991,14 +991,7 @@ const closeRes = await supabase
             href={`/tentor/sesi/${sesiId}`}
             className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Detail
-          </Link>
-
-          <Link
-            href={`/tentor/sesi/${sesiId}/masuk`}
-            className="rounded-xl bg-[#063D27] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5738]"
-          >
-            Masuk Sesi
+            Detail Sesi
           </Link>
         </div>
       </div>
@@ -1435,13 +1428,6 @@ const closeRes = await supabase
             </div>
           ) : (
             <div className="mt-6 flex justify-end gap-3">
-              <SubmitButton
-                label="Simpan Draft"
-                loadingLabel="Menyimpan..."
-                variant="secondary"
-                name="intent"
-                value="save"
-              />
               <SubmitButton
                 label="Simpan & Tutup Sesi"
                 loadingLabel="Menutup Sesi..."
