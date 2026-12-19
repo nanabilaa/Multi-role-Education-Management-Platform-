@@ -15,7 +15,8 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/useAuth'
 import { downloadRaporPDF } from '@/lib/pdf/generateRapor'
-import MonthlyProgressLineChart, { type MonthlyTrendPoint } from '@/components/ortu/MonthlyProgressLineChart'
+import MonthlyProgressLineChart, { type MapelOption, type MonthlyTrendPoint } from '@/components/ortu/MonthlyProgressLineChart'
+import SubjectRadarChart, { type RadarAxisPoint } from '@/components/ortu/SubjectRadarChart'
 
 type Siswa = {
   id: string
@@ -101,6 +102,7 @@ export default function PerkembanganPage() {
   const [selectedYear, setSelectedYear] = useState(now.getFullYear())
   const [data, setData] = useState<PerkembanganRow[]>([])
   const [yearlyData, setYearlyData] = useState<PerkembanganRow[]>([])
+  const [selectedTrendMapel, setSelectedTrendMapel] = useState('all')
   const [mapelPeriode, setMapelPeriode] = useState<string[]>([])
   const [loadingSiswa, setLoadingSiswa] = useState(true)
   const [loading, setLoading] = useState(false)
@@ -181,7 +183,7 @@ export default function PerkembanganPage() {
           .order('kode_indikator'),
         supabase
           .from('v_perkembangan_bulanan_indikator')
-          .select('bulan, rata_rata_skor, jumlah_observasi')
+          .select('bulan, mapel, rata_rata_skor, jumlah_observasi')
           .eq('siswa_id', selectedStudentId)
           .eq('tahun', selectedYear),
       ])
@@ -277,10 +279,35 @@ export default function PerkembanganPage() {
   const totalMapelDinilai = Object.keys(groupedData).length
   const selectedStudent = siswaList.find((item) => item.id === selectedStudentId)
 
+  const trendMapelOptions = useMemo<MapelOption[]>(() => {
+    const keys = new Set<string>()
+    yearlyData.forEach((row) => {
+      if (row.mapel) keys.add(row.mapel.trim().toLowerCase())
+    })
+    return [...keys]
+      .sort((a, b) => formatMapel(a).localeCompare(formatMapel(b)))
+      .map((value) => ({ value, label: formatMapel(value) }))
+  }, [yearlyData])
+
+  useEffect(() => {
+    if (
+      selectedTrendMapel !== 'all' &&
+      !trendMapelOptions.some((opt) => opt.value === selectedTrendMapel)
+    ) {
+      setSelectedTrendMapel('all')
+    }
+  }, [selectedTrendMapel, trendMapelOptions])
+
   const monthlyTrendPoints = useMemo<MonthlyTrendPoint[]>(() => {
     const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
     const byMonth = new Map<number, { weightedSum: number; obs: number }>()
     yearlyData.forEach((row) => {
+      if (
+        selectedTrendMapel !== 'all' &&
+        (row.mapel || '').trim().toLowerCase() !== selectedTrendMapel
+      ) {
+        return
+      }
       const m = Number(row.bulan)
       if (!m) return
       const obs = Math.max(1, Number(row.jumlah_observasi || 1))
@@ -299,7 +326,48 @@ export default function PerkembanganPage() {
         observationCount: entry?.obs ?? 0,
       }
     })
-  }, [yearlyData])
+  }, [yearlyData, selectedTrendMapel])
+
+  const radarConfig = useMemo<{
+    title: string
+    subtitle: string
+    axes: RadarAxisPoint[]
+  }>(() => {
+    const mapelKeys = Object.keys(groupedData)
+    if (mapelKeys.length >= 3) {
+      const axes = mapelKeys
+        .sort((a, b) => formatMapel(a).localeCompare(formatMapel(b)))
+        .map((key) => {
+          const rows = groupedData[key]
+          const obs = rows.reduce((sum, r) => sum + Number(r.jumlah_observasi || 0), 0)
+          const weighted = rows.reduce(
+            (sum, r) => sum + Number(r.rata_rata_skor || 0) * Number(r.jumlah_observasi || 0),
+            0
+          )
+          return {
+            key,
+            label: formatMapel(key),
+            score: obs > 0 ? weighted / obs : 0,
+          }
+        })
+      return {
+        title: 'Profil Capaian per Mata Pelajaran',
+        subtitle: `Perbandingan rata-rata skor tiap mata pelajaran pada ${namaBulan[selectedMonth - 1]} ${selectedYear} (skala 1–4).`,
+        axes,
+      }
+    }
+
+    const indicatorAxes: RadarAxisPoint[] = data.map((item) => ({
+      key: `${item.mapel}-${item.kode_indikator}`,
+      label: item.nama_indikator,
+      score: Number(item.rata_rata_skor || 0),
+    }))
+    return {
+      title: 'Profil Capaian Indikator',
+      subtitle: `Sebaran skor indikator pada ${namaBulan[selectedMonth - 1]} ${selectedYear} (skala 1–4).`,
+      axes: indicatorAxes,
+    }
+  }, [groupedData, data, selectedMonth, selectedYear])
 
   function handlePrint() {
     window.print()
@@ -542,6 +610,15 @@ export default function PerkembanganPage() {
                   year={selectedYear}
                   selectedMonth={selectedMonth}
                   points={monthlyTrendPoints}
+                  mapelOptions={trendMapelOptions}
+                  selectedMapel={selectedTrendMapel}
+                  onMapelChange={setSelectedTrendMapel}
+                />
+
+                <SubjectRadarChart
+                  title={radarConfig.title}
+                  subtitle={radarConfig.subtitle}
+                  axes={radarConfig.axes}
                 />
 
                 {data.length > 0 && (

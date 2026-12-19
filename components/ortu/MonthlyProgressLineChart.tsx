@@ -9,14 +9,25 @@ export type MonthlyTrendPoint = {
   observationCount: number
 }
 
+export type MapelOption = {
+  value: string
+  label: string
+}
+
 export default function MonthlyProgressLineChart({
   year,
   selectedMonth,
   points,
+  mapelOptions,
+  selectedMapel = 'all',
+  onMapelChange,
 }: {
   year: number
   selectedMonth: number
   points: MonthlyTrendPoint[]
+  mapelOptions?: MapelOption[]
+  selectedMapel?: string
+  onMapelChange?: (value: string) => void
 }) {
   const validPoints = points.filter((p) => p.avgScore !== null)
   if (validPoints.length === 0) return null
@@ -64,10 +75,25 @@ export default function MonthlyProgressLineChart({
               Tren Perkembangan Bulanan ({year})
             </h3>
             <p className="text-xs text-slate-500">
-              Rata-rata skor seluruh indikator per bulan (skala 1–4). Bulan aktif ditandai lingkaran lebih besar.
+              Rata-rata skor indikator per bulan (skala 1–4). Bulan aktif ditandai lingkaran lebih besar.
             </p>
           </div>
         </div>
+        {mapelOptions && mapelOptions.length > 1 && onMapelChange && (
+          <select
+            aria-label="Filter mata pelajaran grafik tren"
+            value={selectedMapel}
+            onChange={(e) => onMapelChange(e.target.value)}
+            className="no-print rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-emerald-600 focus:bg-white"
+          >
+            <option value="all">Semua Mata Pelajaran</option>
+            {mapelOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       <div className="w-full overflow-x-auto">
