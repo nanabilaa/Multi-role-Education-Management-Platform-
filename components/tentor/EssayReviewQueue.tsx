@@ -31,8 +31,10 @@ function unwrap<T>(val: T | T[] | null | undefined): T | null {
 
 export default function EssayReviewQueue({
   initialAttempts,
+  migrationMissing = false,
 }: {
   initialAttempts: PendingEssayAttempt[]
+  migrationMissing?: boolean
 }) {
   const router = useRouter()
   const [attempts, setAttempts] = useState(initialAttempts)
@@ -42,10 +44,6 @@ export default function EssayReviewQueue({
   const [savingId, setSavingId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
-
-  if (attempts.length === 0 && !successMessage) {
-    return null
-  }
 
   async function handleSubmitReview(attemptId: string, pgScore: number | null) {
     const scoreRaw = scores[attemptId] ?? ''
@@ -117,6 +115,16 @@ export default function EssayReviewQueue({
       )}
 
       <div className="space-y-4">
+        {migrationMissing ? (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
+            Kolom koreksi uraian belum tersedia di database. Jalankan{' '}
+            <code>scripts/migration_learning_games_essay_review.sql</code> di Supabase SQL Editor.
+          </div>
+        ) : attempts.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#DDE9DB] bg-[#F8FAF7] px-4 py-6 text-center text-sm font-semibold text-slate-500">
+            Belum ada jawaban soal uraian yang menunggu koreksi.
+          </div>
+        ) : null}
         {attempts.map((attempt) => {
           const game = unwrap(attempt.game)
           const student = unwrap(attempt.student)

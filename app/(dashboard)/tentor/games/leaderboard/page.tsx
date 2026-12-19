@@ -19,7 +19,7 @@ export default async function TentorLearningGamesLeaderboardPage() {
   if (!user) redirect('/login')
 
   const admin = createAdminClient()
-  const [{ data, error }, { data: recentAttempts, error: recentError }, { data: pendingEssays }] = await Promise.all([
+  const [{ data, error }, { data: recentAttempts, error: recentError }, { data: pendingEssays, error: pendingError }] = await Promise.all([
     supabase.rpc('get_learning_game_leaderboard', { p_game_id: null }),
     admin
       .from('learning_game_attempts')
@@ -76,7 +76,10 @@ export default async function TentorLearningGamesLeaderboardPage() {
           <p className="mt-3 text-sm text-white/80">Pantau akumulasi skor terbaik siswa dari seluruh Quiz &amp; TO CBS.</p>
         </section>
 
-        <EssayReviewQueue initialAttempts={(pendingEssays ?? []) as PendingEssayAttempt[]} />
+        <EssayReviewQueue
+          initialAttempts={(pendingEssays ?? []) as PendingEssayAttempt[]}
+          migrationMissing={Boolean(pendingError)}
+        />
 
         <section className="overflow-hidden rounded-3xl border border-[#DDE9DB] bg-white shadow-sm">
           {error ? (
@@ -121,7 +124,10 @@ export default async function TentorLearningGamesLeaderboardPage() {
           )}
         </section>
 
-        <EssayReviewQueue initialAttempts={(pendingEssays ?? []) as PendingEssayAttempt[]} />
+        <EssayReviewQueue
+          initialAttempts={(pendingEssays ?? []) as PendingEssayAttempt[]}
+          migrationMissing={Boolean(pendingError)}
+        />
 
         <section className="overflow-hidden rounded-3xl border border-[#DDE9DB] bg-white shadow-sm">
           <div className="flex items-center gap-2 border-b border-slate-100 p-5">
