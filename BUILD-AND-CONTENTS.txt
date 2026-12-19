@@ -1,0 +1,55 @@
+CBS SYSTEM REPAIRED CLONE + FINANCE MULTI-ROLE + INTERACTIVE LEARNING GAMES
+============================================================================
+
+Base source: CBS-System-Finance-MultiRole.zip / CBS-System-repaired source tree.
+
+New Interactive Learning Games module:
+- Tentor uploads a self-contained HTML game (maximum 2 MB).
+- Private Supabase Storage bucket: learning-games.
+- Game content served only through authenticated Next.js route.
+- Game runs in a sandboxed iframe with restrictive Content Security Policy.
+- Existing ortu login is used as the student portal.
+- If one account links multiple students, the player selects the student profile before playing.
+- Scores are linked to siswa.id, not merely to the shared login account.
+- Score history and per-game / overall leaderboards.
+- HTML integration guide and downloadable quiz template included.
+
+New source additions:
+- app/api/learning-games/
+- app/(dashboard)/tentor/games/
+- app/(dashboard)/ortu/games/
+- scripts/migration_learning_games.sql
+- docs/LEARNING-GAMES-INTEGRATION.md
+- public/game-template/cbs-quiz-template.html
+
+Verification:
+- TypeScript/TSX syntax transpilation: passed for all changed TS/TSX files.
+- Full TypeScript typecheck: could not be completed because node_modules are not installed in this working environment.
+- Next.js production build: not run because dependencies are unavailable offline.
+- Supabase database and Storage: not connected or modified. Run the SQL migrations in Supabase before using the feature.
+- Score submission is suitable for learning gamification. Browser-generated scores are not tamper-proof and must not be used as the sole basis for high-stakes exams or rewards.
+
+Install:
+1. npm ci
+2. Configure .env.local using .env.example.
+3. Run scripts/migration_multi_role.sql if it has not been run.
+4. Run scripts/migration_finance_multi_role.sql if the Finance and multi-role module has not been run.
+5. Run scripts/migration_learning_games.sql.
+6. npm run dev
+
+FINANCE MILESTONE 3 — TARIF SISWA & GENERATE TAGIHAN
+====================================================
+- Added Finance page: /finance/tarif.
+- Maintains historical tariffs by student, month, and year.
+- Supports searching students, active-only filter, tariff editing, CSV export, and bill status preview.
+- Added safe atomic RPC for tariff upsert/clear; tariff cannot be cleared after a bill exists for that student-period.
+- Added idempotent bill generation for active students who have joined by period end.
+- Existing SPP bills are not duplicated or rewritten.
+- Added optional siswa.tanggal_bergabung; existing created_at is fallback.
+- Added scripts/migration_finance_student_tariffs.sql.
+
+Verification:
+- `npx tsc --noEmit`: passed.
+- `npm run build`: blocked because @next/swc-linux-x64-gnu/musl binaries are unavailable in this offline environment.
+- Supabase migration and live database behavior have not been executed from this environment.
+- No Supabase data was modified.

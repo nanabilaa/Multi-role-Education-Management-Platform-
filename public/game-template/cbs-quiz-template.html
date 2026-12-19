@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Template Kuis CBS</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; font-family: Arial, sans-serif; background: #f1f7f2; color: #153b2d; }
+    .app { max-width: 680px; margin: 24px auto; padding: 28px; border-radius: 24px; background: white; box-shadow: 0 12px 35px #153b2d14; }
+    .muted { color: #64748b; }
+    .choice { display: block; width: 100%; margin: 10px 0; padding: 14px; border: 1px solid #d9e6dc; border-radius: 12px; background: #fff; text-align: left; font-size: 16px; cursor: pointer; }
+    .choice:hover { background: #eff8f1; border-color: #0b513b; }
+    button.primary { border: 0; border-radius: 12px; padding: 13px 20px; background: #0b513b; color: white; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <p class="muted">CBS Interactive Learning Games</p>
+    <h1 id="title">Kuis Pengetahuan Umum</h1>
+    <p id="welcome" class="muted">Jawab semua pertanyaan untuk mendapatkan skor.</p>
+    <section id="quiz">
+      <p id="progress" class="muted"></p>
+      <h2 id="question"></h2>
+      <div id="choices"></div>
+      <p id="feedback" aria-live="polite" class="muted"></p>
+      <button id="next" class="primary" disabled>Berikutnya</button>
+    </section>
+    <section id="result" class="hidden">
+      <h2>Permainan selesai!</h2>
+      <p id="final-score"></p>
+      <button id="finish" class="primary">Kirim skor ke CBS</button>
+    </section>
+  </main>
+
+  <script>
+    // Ubah daftar pertanyaan, pilihan, dan indeks jawaban benar sesuai materi.
+    const questions = [
+      { q: "Berapakah hasil 7 x 8?", choices: ["54", "56", "64", "58"], answer: 1 },
+      { q: "Planet yang dikenal sebagai Planet Merah adalah ...", choices: ["Venus", "Jupiter", "Mars", "Saturnus"], answer: 2 },
+      { q: "Sinonim kata 'cermat' adalah ...", choices: ["Teliti", "Lambat", "Ragu", "Bising"], answer: 0 }
+    ];
+
+    let index = 0;
+    let score = 0;
+    let selected = null;
+    const mistakes = [];
+
+    const questionEl = document.getElementById("question");
+    const choicesEl = document.getElementById("choices");
+    const progressEl = document.getElementById("progress");
+    const feedbackEl = document.getElementById("feedback");
+    const nextButton = document.getElementById("next");
+
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === "CBS_GAME_INIT") {
+        document.getElementById("welcome").textContent =
+          "Semangat bermain, " + (event.data.studentName || "Siswa") + "!";
+      }
+    });
+
+    function renderQuestion() {
+      const item = questions[index];
+      selected = null;
+      progressEl.textContent = `Pertanyaan ${index + 1} dari ${questions.length}`;
+      questionEl.textContent = item.q;
+      feedbackEl.textContent = "";
+      nextButton.disabled = true;
+      nextButton.textContent = index === questions.length - 1 ? "Lihat hasil" : "Berikutnya";
+      choicesEl.innerHTML = "";
+
+      item.choices.forEach((choice, choiceIndex) => {
+        const button = document.createElement("button");
+        button.className = "choice";
+        button.type = "button";
+        button.textContent = choice;
+        button.addEventListener("click", () => {
+          selected = choiceIndex;
+          [...choicesEl.children].forEach((el) => {
+            el.style.borderColor = "#d9e6dc";
+            el.style.background = "#fff";
+          });
+          button.style.borderColor = "#0b513b";
+          button.style.background = "#eff8f1";
+          nextButton.disabled = false;
+        });
+        choicesEl.appendChild(button);
+      });
+    }
+
+    nextButton.addEventListener("click", () => {
+      if (selected === null) return;
+      const current = questions[index];
+      if (selected === current.answer) {
+        score += 10;
+      } else {
+        mistakes.push({
+          number: index + 1,
+          question: current.question,
+          selected_answer: current.choices[selected],
+          correct_answer: current.choices[current.answer],
+        });
+      }
+      index += 1;
+
+      if (index < questions.length) {
+        renderQuestion();
+      } else {
+        document.getElementById("quiz").classList.add("hidden");
+        document.getElementById("result").classList.remove("hidden");
+        document.getElementById("final-score").textContent = `Skor kamu: ${score} dari ${questions.length * 10}`;
+      }
+    });
+
+    document.getElementById("finish").addEventListener("click", () => {
+      window.parent.postMessage(
+        {
+          type: "CBS_GAME_FINISHED",
+          score: Math.round(score),
+          totalQuestions: questions.length,
+          wrongCount: mistakes.length,
+          mistakes,
+        },
+        "*"
+      );
+      document.getElementById("finish").disabled = true;
+      document.getElementById("finish").textContent = "Skor terkirim";
+    });
+
+    renderQuestion();
+  </script>
+</body>
+</html>
