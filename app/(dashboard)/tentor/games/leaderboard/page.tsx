@@ -124,11 +124,6 @@ export default async function TentorLearningGamesLeaderboardPage() {
           )}
         </section>
 
-        <EssayReviewQueue
-          initialAttempts={(pendingEssays ?? []) as PendingEssayAttempt[]}
-          migrationMissing={Boolean(pendingError)}
-        />
-
         <section className="overflow-hidden rounded-3xl border border-[#DDE9DB] bg-white shadow-sm">
           <div className="flex items-center gap-2 border-b border-slate-100 p-5">
             <AlertCircle className="h-5 w-5 text-rose-600" />
