@@ -29,7 +29,7 @@ export default async function TentorLearningGamesLeaderboardPage() {
       .limit(20),
     admin
       .from('learning_game_attempts')
-      .select('id, finished_at, total_questions, essay_answers, game:learning_games(title), student:siswa(kode_siswa, nama, kelas)')
+      .select('id, finished_at, total_questions, wrong_count, essay_answers, game:learning_games(title), student:siswa(kode_siswa, nama, kelas)')
       .eq('status', 'pending_review')
       .order('finished_at', { ascending: false })
       .limit(30),

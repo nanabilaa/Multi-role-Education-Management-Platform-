@@ -8,12 +8,14 @@ type EssayAnswerItem = {
   number?: number
   question?: string
   answer?: string
+  pgScore?: number
 }
 
 export type PendingEssayAttempt = {
   id: string
   finished_at: string | null
   total_questions: number | null
+  wrong_count?: number | null
   essay_answers: EssayAnswerItem[] | null
   game?: { title?: string | null } | Array<{ title?: string | null }> | null
   student?:
@@ -45,12 +47,14 @@ export default function EssayReviewQueue({
     return null
   }
 
-  async function handleSubmitReview(attemptId: string) {
+  async function handleSubmitReview(attemptId: string, pgScore: number | null) {
     const scoreRaw = scores[attemptId] ?? ''
     if (!scoreRaw.trim()) {
       setError('Isi skor terlebih dahulu sebelum menyimpan.')
       return
     }
+    const inputScore = Number(scoreRaw)
+    const finalScore = pgScore !== null ? pgScore + inputScore : inputScore
 
     setSavingId(attemptId)
     setError('')
@@ -61,7 +65,7 @@ export default function EssayReviewQueue({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          score: Number(scoreRaw),
+          score: finalScore,
           wrongCount: wrongs[attemptId] ?? '',
           reviewNotes: notes[attemptId] ?? '',
         }),
@@ -116,8 +120,23 @@ export default function EssayReviewQueue({
         {attempts.map((attempt) => {
           const game = unwrap(attempt.game)
           const student = unwrap(attempt.student)
-          const answers = Array.isArray(attempt.essay_answers) ? attempt.essay_answers : []
+          const rawAnswers = Array.isArray(attempt.essay_answers) ? attempt.essay_answers : []
+          const pgSummary = rawAnswers.find(
+            (item) => typeof item.pgScore === 'number' || item.number === 0
+          )
+          const pgScore =
+            pgSummary && typeof pgSummary.pgScore === 'number'
+              ? pgSummary.pgScore
+              : pgSummary && pgSummary.number === 0 && Number.isFinite(Number(pgSummary.answer))
+                ? Number(pgSummary.answer)
+                : null
+          const answers = rawAnswers.filter((item) => item !== pgSummary)
           const isSaving = savingId === attempt.id
+          const enteredValue = scores[attempt.id] ?? ''
+          const previewTotal =
+            pgScore !== null && enteredValue.trim() !== '' && Number.isFinite(Number(enteredValue))
+              ? pgScore + Number(enteredValue)
+              : null
 
           return (
             <div
@@ -139,9 +158,17 @@ export default function EssayReviewQueue({
                       : ''}
                   </p>
                 </div>
-                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-800">
-                  Menunggu Koreksi
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {pgScore !== null && (
+                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">
+                      Skor PG (Otomatis): {pgScore}
+                      {attempt.wrong_count != null ? ` · Salah PG: ${attempt.wrong_count}` : ''}
+                    </span>
+                  )}
+                  <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-800">
+                    Menunggu Koreksi
+                  </span>
+                </div>
               </div>
 
               <div className="mt-3 space-y-2.5">
@@ -169,7 +196,7 @@ export default function EssayReviewQueue({
                   type="number"
                   min={0}
                   max={100000}
-                  placeholder="Skor (0-100)"
+                  placeholder={pgScore !== null ? 'Nilai Uraian' : 'Skor (0-100)'}
                   value={scores[attempt.id] ?? ''}
                   onChange={(e) =>
                     setScores((prev) => ({ ...prev, [attempt.id]: e.target.value }))
@@ -179,8 +206,8 @@ export default function EssayReviewQueue({
                 <input
                   type="number"
                   min={0}
-                  placeholder="Jml Salah (opsional)"
-                  value={wrongs[attempt.id] ?? ''}
+                  placeholder={attempt.wrong_count != null ? `Total salah (PG: ${attempt.wrong_count})` : 'Jml Salah (opsional)'}
+                  value={wrongs[attempt.id] ?? (attempt.wrong_count != null ? String(attempt.wrong_count) : '')}
                   onChange={(e) =>
                     setWrongs((prev) => ({ ...prev, [attempt.id]: e.target.value }))
                   }
@@ -198,11 +225,11 @@ export default function EssayReviewQueue({
                 <button
                   type="button"
                   disabled={isSaving}
-                  onClick={() => void handleSubmitReview(attempt.id)}
+                  onClick={() => void handleSubmitReview(attempt.id, pgScore)}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#063D27] px-4 py-2.5 text-sm font-black text-white transition hover:bg-[#0B5738] disabled:opacity-50"
                 >
                   {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Simpan Nilai
+                  {previewTotal !== null ? `Simpan Total (${previewTotal})` : 'Simpan Nilai'}
                 </button>
               </div>
             </div>

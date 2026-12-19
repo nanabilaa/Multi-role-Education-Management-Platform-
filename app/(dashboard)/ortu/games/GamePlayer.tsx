@@ -71,7 +71,7 @@ export default function GamePlayer({ gameId, studentId, studentName }: Props) {
           attemptId,
           studentId,
           requiresReview,
-          score: requiresReview ? null : Math.round(rawScore),
+          score: Number.isFinite(rawScore) && rawScore >= 0 ? Math.round(rawScore) : null,
           durationSeconds,
           totalQuestions: event.data.totalQuestions ?? null,
           wrongCount: event.data.wrongCount ?? null,

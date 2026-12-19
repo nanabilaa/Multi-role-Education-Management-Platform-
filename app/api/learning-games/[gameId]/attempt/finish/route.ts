@@ -16,14 +16,30 @@ export async function POST(
     const attemptId = String(body?.attemptId || '').trim()
     const studentId = String(body?.studentId || '').trim()
     const requiresReview = Boolean(body?.requiresReview)
-    const essayAnswers = Array.isArray(body?.essayAnswers)
+    const rawScore = body?.score
+    const preliminaryScore =
+      rawScore !== undefined && rawScore !== null && Number.isInteger(Number(rawScore)) && Number(rawScore) >= 0 && Number(rawScore) <= 100000
+        ? Number(rawScore)
+        : null
+    const rawEssayAnswers = Array.isArray(body?.essayAnswers)
       ? body.essayAnswers.slice(0, 100).map((item: any, idx: number) => ({
           number: Number.isInteger(Number(item?.number)) ? Number(item.number) : idx + 1,
           question: String(item?.question ?? '').slice(0, 1000),
           answer: String(item?.answer ?? '').slice(0, 4000),
         }))
       : null
-    const rawScore = body?.score
+    const essayAnswers =
+      requiresReview && rawEssayAnswers && preliminaryScore !== null
+        ? [
+            {
+              number: 0,
+              question: 'Skor Pilihan Ganda (Otomatis)',
+              answer: String(preliminaryScore),
+              pgScore: preliminaryScore,
+            },
+            ...rawEssayAnswers,
+          ]
+        : rawEssayAnswers
     const score = requiresReview
       ? null
       : Number(rawScore)
@@ -83,8 +99,8 @@ export async function POST(
       .update({
         score,
         duration_seconds: durationSeconds,
-        total_questions: totalQuestions ?? (essayAnswers ? essayAnswers.length : null),
-        wrong_count: requiresReview ? null : (wrongCount ?? (mistakes ? mistakes.length : null)),
+        total_questions: totalQuestions ?? (rawEssayAnswers ? rawEssayAnswers.length : null),
+        wrong_count: wrongCount ?? (mistakes ? mistakes.length : null),
         mistakes,
         essay_answers: essayAnswers,
         status: requiresReview ? 'pending_review' : 'completed',
