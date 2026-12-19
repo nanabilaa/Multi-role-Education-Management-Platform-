@@ -29,6 +29,7 @@ type JurnalRow = {
   sesi_id: string | null
   tentor_id: string | null
   catatan_umum: string | null
+  materi?: string | null
   foto_validasi_url: string | null
   foto_validasi_path: string | null
 }
