@@ -54,6 +54,18 @@ export default async function MasukSesiPage({
       throw new Error('Status tidak valid')
     }
 
+    const { data: currentSesi } = await supabase
+      .from('sesi')
+      .select('status')
+      .eq('id', params.id)
+      .eq('tentor_id', user.id)
+      .maybeSingle()
+
+    const currentStatus = String(currentSesi?.status || '').toLowerCase()
+    if (currentStatus === 'selesai' || currentStatus === 'dibatalkan') {
+      throw new Error('Sesi yang sudah selesai atau dibatalkan tidak dapat diubah lagi.')
+    }
+
     const { error } = await supabase
       .from('sesi')
       .update({ status })
@@ -160,14 +172,18 @@ export default async function MasukSesiPage({
             </form>
           ) : null}
 
-          {sesi.status !== 'selesai' ? (
+          {sesi.status !== 'selesai' && sesi.status !== 'dibatalkan' ? (
             <Link
               href={`/tentor/sesi/${params.id}/jurnal`}
               className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
             >
               Tutup via Jurnal
             </Link>
-          ) : null}
+          ) : (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800">
+              Sesi sudah {sesi.status} dan tidak dapat dibuka ulang.
+            </div>
+          )}
         </div>
 
         <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">

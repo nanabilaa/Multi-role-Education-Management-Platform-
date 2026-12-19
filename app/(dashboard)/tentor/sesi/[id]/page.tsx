@@ -43,6 +43,7 @@ export default async function SesiDetailPage({
 
   const siswaList = sesi.sesi_siswa?.map((item: any) => item.siswa).filter(Boolean) ?? []
   const hasJurnal = (sesi.jurnal?.length ?? 0) > 0
+  const isClosed = ['selesai', 'dibatalkan'].includes(String(sesi.status || '').toLowerCase())
 
   return (
     <div className="space-y-6 p-6">
@@ -56,23 +57,27 @@ export default async function SesiDetailPage({
         </Link>
 
         <div className="flex gap-3">
-          <Link
-            href={`/tentor/sesi/${sesi.id}/edit`}
-            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Edit Sesi
-          </Link>
-          <Link
-            href={`/tentor/sesi/${sesi.id}/masuk`}
-            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Masuk Sesi
-          </Link>
+          {!isClosed && (
+            <>
+              <Link
+                href={`/tentor/sesi/${sesi.id}/edit`}
+                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Edit Sesi
+              </Link>
+              <Link
+                href={`/tentor/sesi/${sesi.id}/masuk`}
+                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Masuk Sesi
+              </Link>
+            </>
+          )}
           <Link
             href={`/tentor/sesi/${sesi.id}/jurnal`}
             className="rounded-xl bg-[#063D27] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5738]"
           >
-            Jurnal
+            {isClosed ? 'Lihat Jurnal' : 'Jurnal'}
           </Link>
           <DeleteSesiButton sesiId={sesi.id} />
         </div>

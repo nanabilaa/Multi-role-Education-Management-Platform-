@@ -5,6 +5,8 @@ import { ArrowLeft } from 'lucide-react'
 import { getAuthorizedClient } from '@/lib/authz'
 import SubmitButton from './SubmitButton'
 
+export const dynamic = 'force-dynamic'
+
 type PageProps = {
   params: {
     id: string
@@ -515,17 +517,17 @@ for (const [key, value] of formData.entries()) {
 
     const statusSesi = String(sesiCheckRes.data.status || '').toLowerCase()
 
-if (intent === 'close' && statusSesi !== 'berlangsung') {
-  redirectJurnalError(
-    targetSesiId,
-    'Hanya sesi yang sedang berlangsung dapat ditutup.'
-  )
-}
-
-   if (statusSesi === 'selesai' || statusSesi === 'dibatalkan') {
+    if (statusSesi === 'selesai' || statusSesi === 'dibatalkan') {
       redirectJurnalError(
         targetSesiId,
         'Sesi sudah selesai atau dibatalkan. Jurnal tidak bisa diedit.'
+      )
+    }
+
+    if (intent === 'close' && statusSesi !== 'berlangsung' && statusSesi !== 'terjadwal') {
+      redirectJurnalError(
+        targetSesiId,
+        'Hanya sesi terjadwal atau yang sedang berlangsung yang dapat ditutup.'
       )
     }
 
@@ -932,7 +934,7 @@ const closeRes = await supabase
   .update({ status: 'selesai' })
   .eq('id', targetSesiId)
   .eq('tentor_id', userId)
-  .eq('status', 'berlangsung')
+  .in('status', ['terjadwal', 'berlangsung'])
   .select('id, status')
   .maybeSingle()
 
