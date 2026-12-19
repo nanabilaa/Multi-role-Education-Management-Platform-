@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import { formatTanggal } from '@/lib/utils'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
@@ -9,15 +9,12 @@ export default async function MasukSesiPage({
 }: {
   params: { id: string }
 }) {
-  const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
+  const auth = await getAuthorizedClient('tentor')
+  if (!auth) {
+    redirect('/unauthorized')
   }
+  const { context, supabase } = auth
+  const user = { id: context.userId }
 
   const { data: sesi, error } = await supabase
     .from('sesi')
@@ -43,15 +40,12 @@ export default async function MasukSesiPage({
   async function updateStatusAction(formData: FormData) {
     'use server'
 
-    const supabase = await createClient()
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) {
-      redirect('/login')
+    const actionAuth = await getAuthorizedClient('tentor')
+    if (!actionAuth) {
+      redirect('/unauthorized')
     }
+    const { context: actionContext, supabase } = actionAuth
+    const user = { id: actionContext.userId }
 
     const status = String(formData.get('status') || '').trim()
     const allowed = ['terjadwal', 'berlangsung', 'dibatalkan']

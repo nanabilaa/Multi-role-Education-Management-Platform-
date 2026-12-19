@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import {
   CalendarDays,
   ChevronDown,
@@ -9,13 +9,10 @@ import {
 import { formatTanggal } from '@/lib/utils'
 
 async function getJadwalData() {
-  const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) return []
+  const auth = await getAuthorizedClient('ortu')
+  if (!auth) return []
+  const { context, supabase } = auth
+  const user = { id: context.userId }
 
   const { data: anakList } = await supabase
     .from('siswa')

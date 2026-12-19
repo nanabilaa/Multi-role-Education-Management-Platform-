@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import { format } from 'date-fns'
 import { id } from 'date-fns/locale'
 import {
@@ -22,18 +22,8 @@ function getGreeting() {
 }
 
 async function getTentorDashboardData() {
-  const supabase = await createClient()
-
-  const now = new Date()
-  const today = format(now, 'yyyy-MM-dd')
-  const bulanAwal = format(new Date(now.getFullYear(), now.getMonth(), 1), 'yyyy-MM-dd')
-  const bulanAkhir = format(new Date(now.getFullYear(), now.getMonth() + 1, 0), 'yyyy-MM-dd')
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
+  const auth = await getAuthorizedClient('tentor')
+  if (!auth) {
     return {
       profile: null,
       sesiHariIni: [],
@@ -42,6 +32,13 @@ async function getTentorDashboardData() {
       honorBulanIni: [],
     }
   }
+  const { context, supabase } = auth
+  const user = { id: context.userId }
+
+  const now = new Date()
+  const today = format(now, 'yyyy-MM-dd')
+  const bulanAwal = format(new Date(now.getFullYear(), now.getMonth(), 1), 'yyyy-MM-dd')
+  const bulanAkhir = format(new Date(now.getFullYear(), now.getMonth() + 1, 0), 'yyyy-MM-dd')
 
   const [profileRes, sesiHariIniRes, sesiTerdekatRes, sesiSelesaiRes, honorRes] =
     await Promise.all([

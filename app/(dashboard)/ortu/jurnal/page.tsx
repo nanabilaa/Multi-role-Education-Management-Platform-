@@ -9,7 +9,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import StudentWorkDisplay from '@/components/ortu/StudentWorkDisplay'
 
 type SiswaRow = {
@@ -76,15 +76,12 @@ function formatJam(value: string | null) {
 }
 
 export default async function OrtuJurnalPage() {
-  const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
+  const auth = await getAuthorizedClient('ortu')
+  if (!auth) {
+    redirect('/unauthorized')
   }
+  const { context, supabase } = auth
+  const user = { id: context.userId }
 
   const { data: siswaData } = await supabase
     .from('siswa')

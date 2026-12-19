@@ -1,22 +1,19 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, FileText } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import { BeritaAcaraItem } from '@/components/berita-acara/types'
 import BeritaAcaraClient from './BeritaAcaraClient'
 
 export const dynamic = 'force-dynamic'
 
 export default async function TentorBeritaAcaraPage() {
-  const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
+  const auth = await getAuthorizedClient('tentor')
+  if (!auth) {
+    redirect('/unauthorized')
   }
+  const { context, supabase } = auth
+  const user = { id: context.userId }
 
   const [{ data: profile }, { data: sesiRows, error: sesiError }] = await Promise.all([
     supabase

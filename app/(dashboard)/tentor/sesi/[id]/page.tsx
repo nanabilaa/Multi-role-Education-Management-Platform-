@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import { formatTanggal } from '@/lib/utils'
 import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
@@ -11,15 +11,12 @@ export default async function SesiDetailPage({
 }: {
   params: { id: string }
 }) {
-  const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
+  const auth = await getAuthorizedClient('tentor')
+  if (!auth) {
+    redirect('/unauthorized')
   }
+  const { context, supabase } = auth
+  const user = { id: context.userId }
 
   const { data: sesi, error } = await supabase
     .from('sesi')

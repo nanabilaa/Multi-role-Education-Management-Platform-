@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { revalidatePath } from 'next/cache'
 import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import SubmitButton from './SubmitButton'
 
 type PageProps = {
@@ -103,15 +103,11 @@ export default async function JurnalSesiPage({
   searchParams,
 }: PageProps) {
   const sesiId = params.id
-  const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
+  const auth = await getAuthorizedClient('tentor')
+  if (!auth) {
+    redirect('/unauthorized')
   }
+  const { context, supabase } = auth
 
   const sesiRes = await supabase
     .from('sesi')
@@ -149,7 +145,7 @@ export default async function JurnalSesiPage({
   (sesi.status ?? '').toLowerCase()
 )
 
-  if (sesi.tentor_id !== user.id) {
+  if (sesi.tentor_id !== context.userId) {
     redirect('/tentor/sesi')
   }
 
@@ -438,7 +434,11 @@ foto_validasi_url:
   async function saveJurnalAction(formData: FormData) {
     'use server'
 
-    const supabase = await createClient()
+    const actionAuth = await getAuthorizedClient('tentor')
+    if (!actionAuth) {
+      redirect('/unauthorized')
+    }
+    const { context: actionContext, supabase } = actionAuth
 
     
 const targetSesiId = sesiId
@@ -493,12 +493,7 @@ for (const [key, value] of formData.entries()) {
       redirect('/tentor/sesi?error=Sesi tidak ditemukan')
     }
 
-    const authRes = await supabase.auth.getUser()
-    const userId = authRes.data.user?.id ?? null
-
-    if (!userId) {
-      redirect('/login')
-    }
+    const userId = actionContext.userId
 
     const sesiCheckRes = await supabase
       .from('sesi')

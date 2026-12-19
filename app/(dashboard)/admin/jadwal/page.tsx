@@ -1,6 +1,7 @@
 // app/(dashboard)/admin/jadwal/page.tsx
 
-import { createClient } from '@/lib/supabase/server'
+import { redirect } from 'next/navigation'
+import { getAuthorizedClient } from '@/lib/authz'
 import type { Profile, Siswa } from '@/lib/types'
 import JadwalClient from './JadwalClient'
 
@@ -8,9 +9,13 @@ type TentorOption = Pick<Profile, 'id' | 'full_name'>
 type SiswaOption = Pick<Siswa, 'id' | 'nama' | 'kelas'>
 
 export default async function JadwalPage() {
-  const supabase = await createClient()
+  const auth = await getAuthorizedClient(['admin', 'superadmin'])
+  if (!auth) {
+    redirect('/unauthorized')
+  }
+  const { supabase } = auth
 
-  const [tentorResult, siswaResult] = await Promise.all([
+  const [tentorProfileResult, tentorRoleResult, siswaResult] = await Promise.all([
     supabase
       .from('profiles')
       .select('id, full_name')
@@ -18,13 +23,46 @@ export default async function JadwalPage() {
       .order('full_name', { ascending: true }),
 
     supabase
+      .from('user_roles')
+      .select('user_id')
+      .eq('role', 'tentor'),
+
+    supabase
       .from('siswa')
       .select('id, nama, kelas')
       .order('nama', { ascending: true }),
   ])
 
-  const tentorError = tentorResult.error
+  const tentorError = tentorProfileResult.error ?? tentorRoleResult.error
   const siswaError = siswaResult.error
+
+  const roleTentorIds = Array.from(
+    new Set(
+      (tentorRoleResult.data ?? [])
+        .map((r: any) => String(r.user_id || '').trim())
+        .filter(Boolean)
+    )
+  )
+  const existingTentorIds = new Set(
+    (tentorProfileResult.data ?? []).map((p: any) => p.id)
+  )
+  const missingRoleTentorIds = roleTentorIds.filter((id) => !existingTentorIds.has(id))
+
+  let extraTentorProfiles: TentorOption[] = []
+  if (missingRoleTentorIds.length > 0) {
+    const { data: extraProfiles } = await supabase
+      .from('profiles')
+      .select('id, full_name')
+      .in('id', missingRoleTentorIds)
+    extraTentorProfiles = (extraProfiles ?? []) as TentorOption[]
+  }
+
+  const mergedTentors = [
+    ...((tentorProfileResult.data ?? []) as TentorOption[]),
+    ...extraTentorProfiles,
+  ].sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''))
+
+  const tentorResult = { data: mergedTentors, error: tentorError }
 
   if (tentorError || siswaError) {
     const error = tentorError ?? siswaError

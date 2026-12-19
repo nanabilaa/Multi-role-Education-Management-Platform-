@@ -2,7 +2,7 @@ import Link from 'next/link'
 import Script from 'next/script'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import {
   ArrowLeft,
   CalendarDays,
@@ -25,9 +25,12 @@ type SiswaRow = {
 }
 
 async function getSiswaAktif() {
-  const supabase = await createClient()
+  const auth = await getAuthorizedClient('tentor')
+  if (!auth) {
+    redirect('/unauthorized')
+  }
 
-  const { data, error } = await supabase
+  const { data, error } = await auth.supabase
     .from('siswa')
     .select('id, kode_siswa, nama, kelas, sekolah, aktif')
     .eq('aktif', true)
@@ -48,13 +51,9 @@ export default async function BuatSesiTentorPage() {
   async function handleCreateSesi(formData: FormData) {
     'use server'
 
-    const supabase = await createClient()
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) redirect('/login')
+    const auth = await getAuthorizedClient('tentor')
+    if (!auth) redirect('/unauthorized')
+    const { context, supabase } = auth
 
     const tanggal = String(formData.get('tanggal') || '').trim()
     const jamMulai = String(formData.get('jam_mulai') || '').trim()
@@ -76,7 +75,7 @@ export default async function BuatSesiTentorPage() {
     const { data: sesiBaru, error: sesiError } = await supabase
       .from('sesi')
       .insert({
-        tentor_id: user.id,
+        tentor_id: context.userId,
         tanggal,
         jam_mulai: jamMulai,
         durasi,

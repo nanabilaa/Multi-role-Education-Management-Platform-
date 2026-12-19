@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { getActiveRole } from '@/lib/role-session'
 
 export type RoleContext = {
@@ -73,4 +74,26 @@ export async function hasActiveRole(requiredRole: string): Promise<boolean> {
     context.roles.includes(requiredRole) &&
     context.activeRole === requiredRole
   )
+}
+
+/**
+ * Memverifikasi role aktif pengguna dan mengembalikan admin Supabase client
+ * agar query lintas tabel (misalnya siswa/sesi pada akun multi-role) tetap konsisten.
+ */
+export async function getAuthorizedClient(allowedRoles: string | string[]) {
+  const roles = Array.isArray(allowedRoles) ? allowedRoles : [allowedRoles]
+  const context = await getRoleContext()
+  if (
+    !context ||
+    !context.activeRole ||
+    !roles.includes(context.activeRole) ||
+    !context.roles.includes(context.activeRole)
+  ) {
+    return null
+  }
+
+  return {
+    context,
+    supabase: createAdminClient(),
+  }
 }

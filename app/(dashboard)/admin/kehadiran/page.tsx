@@ -7,7 +7,8 @@ import {
   Users,
 } from 'lucide-react'
 
-import { createClient } from '@/lib/supabase/server'
+import { redirect } from 'next/navigation'
+import { getAuthorizedClient } from '@/lib/authz'
 import ExportDocumentButtons from '@/components/ui/ExportDocumentButtons'
 
 type RekapKehadiran = {
@@ -101,7 +102,11 @@ export default async function KehadiranPage({
   const kelasFilter = searchParams?.kelas?.trim() ?? ''
   const namaFilter = searchParams?.nama?.trim() ?? ''
 
-  const supabase = await createClient()
+  const auth = await getAuthorizedClient(['admin', 'superadmin'])
+  if (!auth) {
+    redirect('/unauthorized')
+  }
+  const { supabase } = auth
 
   const { data, error } = await supabase.rpc(
     'get_rekap_hadir_bulanan',

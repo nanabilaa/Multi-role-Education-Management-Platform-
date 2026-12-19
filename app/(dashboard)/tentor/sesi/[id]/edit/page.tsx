@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import { redirect, notFound } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
@@ -10,15 +10,11 @@ export default async function EditSesiPage({
 }: {
   params: { id: string }
 }) {
-  const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
+  const auth = await getAuthorizedClient('tentor')
+  if (!auth) {
+    redirect('/unauthorized')
   }
+  const { context, supabase } = auth
 
   const { data: sesi, error: sesiError } = await supabase
     .from('sesi')
@@ -34,7 +30,7 @@ export default async function EditSesiPage({
       )
     `)
     .eq('id', params.id)
-    .eq('tentor_id', user.id)
+    .eq('tentor_id', context.userId)
     .single()
 
   if (sesiError || !sesi) {
@@ -64,15 +60,11 @@ export default async function EditSesiPage({
   async function updateSesiAction(formData: FormData) {
     'use server'
 
-    const supabase = await createClient()
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) {
-      redirect('/login')
+    const auth = await getAuthorizedClient('tentor')
+    if (!auth) {
+      redirect('/unauthorized')
     }
+    const { context, supabase } = auth
 
     const siswaIds = formData.getAll('siswa_ids').map(String).filter(Boolean)
     const mapel = String(formData.get('mapel') || '').trim()
@@ -97,7 +89,7 @@ export default async function EditSesiPage({
         durasi,
       })
       .eq('id', params.id)
-      .eq('tentor_id', user.id)
+      .eq('tentor_id', context.userId)
 
     if (updateError) {
       throw new Error(updateError.message)

@@ -13,7 +13,7 @@ import {
   UserRound,
   Users,
 } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import ExportDocumentButtons from '@/components/ui/ExportDocumentButtons'
 
 type PageProps = {
@@ -410,14 +410,11 @@ function JurnalCard({ item }: { item: JurnalItem }) {
 }
 
 export default async function AdminJurnalPage({ searchParams }: PageProps) {
-  const supabase = await createClient()
-
-  const authRes = await supabase.auth.getUser()
-  const user = authRes.data.user
-
-  if (!user) {
-    redirect('/login')
+  const auth = await getAuthorizedClient(['admin', 'superadmin'])
+  if (!auth) {
+    redirect('/unauthorized')
   }
+  const { supabase } = auth
 
   const q = String(searchParams?.q || '').trim().toLowerCase()
   const statusFilter = String(searchParams?.status || '').trim()

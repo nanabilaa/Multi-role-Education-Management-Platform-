@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import {
   BookOpenCheck,
   CalendarDays,
@@ -11,31 +11,10 @@ import {
 import { formatTanggal } from '@/lib/utils'
 
 async function getTentorSesiData() {
-  const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  console.log('[DEBUG tentor/sesi] auth user:', user?.id)
-
-  if (!user) return []
-
-  // Check profile
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('id, role')
-    .eq('id', user.id)
-    .maybeSingle()
-  console.log('[DEBUG tentor/sesi] profile:', profile)
-
-  // First check ALL sesi without filter to see if RLS is blocking
-  const { data: allSesi, error: allError } = await supabase
-    .from('sesi')
-    .select('id, tentor_id, tanggal, status')
-    .limit(20)
-  console.log('[DEBUG tentor/sesi] ALL sesi visible to user:', allSesi?.length, allSesi?.map(s => ({ id: s.id, tentor_id: s.tentor_id })))
-  if (allError) console.log('[DEBUG tentor/sesi] all sesi error:', allError)
+  const auth = await getAuthorizedClient('tentor')
+  if (!auth) return []
+  const { context, supabase } = auth
+  const user = { id: context.userId }
 
   const { data, error } = await supabase
     .from('sesi')

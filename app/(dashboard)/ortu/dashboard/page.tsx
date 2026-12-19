@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import { format } from 'date-fns'
 import { id } from 'date-fns/locale'
 import {
@@ -30,18 +30,8 @@ function getGreeting() {
 }
 
 async function getOrtuDashboardData() {
-  const supabase = await createClient()
-
-  const now = new Date()
-  const today = format(now, 'yyyy-MM-dd')
-  const bulanIni = now.getMonth() + 1
-  const tahunIni = now.getFullYear()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
+  const auth = await getAuthorizedClient('ortu')
+  if (!auth) {
     return {
       profile: null,
       anakList: [],
@@ -50,6 +40,13 @@ async function getOrtuDashboardData() {
       jurnalTerbaru: [],
     }
   }
+  const { context, supabase } = auth
+  const user = { id: context.userId }
+
+  const now = new Date()
+  const today = format(now, 'yyyy-MM-dd')
+  const bulanIni = now.getMonth() + 1
+  const tahunIni = now.getFullYear()
 
   const [profileRes, anakRes] = await Promise.all([
     supabase

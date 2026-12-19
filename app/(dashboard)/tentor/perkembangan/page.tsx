@@ -13,7 +13,6 @@ import {
   AlertCircle,
   ChevronDown,
 } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/useAuth'
 
 type Student = {
@@ -125,7 +124,7 @@ export default function PerkembanganPage() {
   const [loadingData, setLoadingData] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
 
-  // Memuat seluruh anak milik akun orang tua.
+  // Memuat seluruh siswa aktif untuk dipantau tentor.
   useEffect(() => {
     let active = true
 
@@ -135,37 +134,24 @@ export default function PerkembanganPage() {
       setLoadingStudents(true)
       setErrorMessage('')
 
-      const supabase = createClient()
+      try {
+        const res = await fetch('/api/tentor/perkembangan', { cache: 'no-store' })
+        const json = await res.json()
+        if (!res.ok) throw new Error(json.error || 'Gagal mengambil daftar siswa.')
+        if (!active) return
 
-      const { data, error } = await supabase
-        .from('siswa')
-        .select('id, nama, kelas')
-        .eq('ortu_id', profile.id)
-        .eq('aktif', true)
-        .order('nama')
-
-      if (!active) return
-
-      if (error) {
-        setErrorMessage(error.message)
+        const list = (json.students || []) as Student[]
+        setStudents(list)
+        setSelectedStudentId((previous) =>
+          list.some((student) => student.id === previous) ? previous : list[0]?.id || ''
+        )
+      } catch (err: any) {
+        if (!active) return
+        setErrorMessage(err?.message || 'Gagal mengambil daftar siswa.')
         setStudents([])
-        setLoadingStudents(false)
-        return
+      } finally {
+        if (active) setLoadingStudents(false)
       }
-
-      const list = (data || []) as Student[]
-
-      setStudents(list)
-
-      setSelectedStudentId((previous) => {
-        if (list.some((student) => student.id === previous)) {
-          return previous
-        }
-
-        return list[0]?.id || ''
-      })
-
-      setLoadingStudents(false)
     }
 
     loadStudents()
@@ -190,163 +176,28 @@ export default function PerkembanganPage() {
       setLoadingData(true)
       setErrorMessage('')
 
-      const supabase = createClient()
-
       try {
-        // 1. Mengambil sesi siswa beserta data sesi.
-        const { data: sessionData, error: sessionError } =
-          await supabase
-            .from('sesi_siswa')
-            .select(`
-              id,
-              sesi_id,
-              siswa_id,
-              hadir,
-              materi,
-              deskripsi,
-              kelebihan,
-              kelemahan,
-              rekomendasi,
-              sesi:sesi (
-                id,
-                tanggal,
-                mapel,
-                status,
-                tentor_id
-              )
-            `)
-            .eq('siswa_id', selectedStudentId)
-
-        if (sessionError) throw sessionError
-
-        const allSessions = (sessionData || []) as unknown as Session[]
-
-        // Filter sesi berdasarkan bulan dan tahun terpilih.
-        const monthlySessions = allSessions.filter((item) => {
-          if (!item.sesi?.tanggal) return false
-
-          const date = new Date(
-            item.sesi.tanggal + 'T00:00:00'
-          )
-
-          return (
-            date.getMonth() + 1 === selectedMonth &&
-            date.getFullYear() === selectedYear
-          )
+        const params = new URLSearchParams({
+          siswaId: selectedStudentId,
+          bulan: String(selectedMonth),
+          tahun: String(selectedYear),
         })
-
-        const sessionIds = monthlySessions.map(
-          (item) => item.id
-        )
-
-        // 2. Mengambil jurnal per siswa.
-        let journalData: JournalStudent[] = []
-
-        if (sessionIds.length > 0) {
-          const { data, error } = await supabase
-            .from('jurnal_siswa')
-            .select(`
-              id,
-              sesi_siswa_id,
-              jurnal_id,
-              catatan,
-              soal_tugas_url,
-              jurnal:jurnal (
-                id,
-                materi,
-                catatan,
-                ringkasan,
-                catatan_umum,
-                submitted_at,
-                foto_url, 
-                foto_validasi_path
-              )
-            `)
-            .in('sesi_siswa_id', sessionIds)
-
-          if (error) throw error
-
-          journalData = (data || []) as unknown as JournalStudent[]
-
-journalData = await Promise.all(
-  journalData.map(async (row) => {
-    const soalPath = row.soal_tugas_path?.replace(
-      /^soal-tugas-siswa\//,
-      ''
-    )
-
-    const validasiPath = row.jurnal?.foto_validasi_path?.replace(
-      /^validasi-sesi\//,
-      ''
-    )
-
-    const [soalSigned, validasiSigned] = await Promise.all([
-      soalPath
-        ? supabase.storage
-            .from('soal-tugas-siswa')
-            .createSignedUrl(soalPath, 3600)
-        : Promise.resolve(null),
-
-      validasiPath
-        ? supabase.storage
-            .from('validasi-sesi')
-            .createSignedUrl(validasiPath, 3600)
-        : Promise.resolve(null),
-    ])
-
-    if (soalSigned?.error) {
-      console.error('[SIGNED SOAL ERROR]', soalSigned.error)
-    }
-
-    if (validasiSigned?.error) {
-      console.error('[SIGNED VALIDASI ERROR]', validasiSigned.error)
-    }
-
-    return {
-      ...row,
-      soal_tugas_url: soalSigned?.data?.signedUrl ?? null,
-      jurnal: row.jurnal
-        ? {
-            ...row.jurnal,
-            foto_url: validasiSigned?.data?.signedUrl ?? null,
-          }
-        : null,
-    }
-  })
-)
-
+        const res = await fetch(`/api/tentor/perkembangan?${params.toString()}`, {
+          cache: 'no-store',
+        })
+        const json = await res.json()
+        if (!res.ok) {
+          throw new Error(json.error || 'Gagal mengambil data perkembangan.')
         }
-
-        // 3. Mengambil rekap indikator bulanan.
-        const { data: scoreData, error: scoreError } =
-          await supabase
-            .from('v_perkembangan_bulanan_indikator')
-            .select('*')
-            .eq('siswa_id', selectedStudentId)
-            .eq('bulan', selectedMonth)
-            .eq('tahun', selectedYear)
-            .order('mapel')
-            .order('kode_indikator')
-
-        if (scoreError) throw scoreError
-
         if (!active) return
 
-        setSessions(monthlySessions)
-        setJournals(journalData)
-        setScores((scoreData || []) as Score[])
-
+        setSessions((json.sessions || []) as Session[])
+        setJournals((json.journals || []) as JournalStudent[])
+        setScores((json.scores || []) as Score[])
       } catch (error: any) {
-        console.error(
-          '[Perkembangan Anak] Error:',
-          error
-        )
-
+        console.error('[Perkembangan Siswa] Error:', error)
         if (active) {
-          setErrorMessage(
-            error.message || 'Gagal mengambil data perkembangan.'
-          )
-
+          setErrorMessage(error.message || 'Gagal mengambil data perkembangan.')
           setSessions([])
           setJournals([])
           setScores([])
@@ -539,7 +390,7 @@ journalData = await Promise.all(
               Belum ada data anak
             </h2>
             <p className="mt-2 text-sm text-slate-500">
-              Hubungi admin CBS untuk menghubungkan akun dengan data siswa.
+              Belum ada siswa aktif yang terdaftar di sistem.
             </p>
           </div>
         ) : (
