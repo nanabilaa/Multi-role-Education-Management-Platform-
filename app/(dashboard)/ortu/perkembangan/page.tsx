@@ -15,6 +15,7 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/useAuth'
 import { downloadRaporPDF } from '@/lib/pdf/generateRapor'
+import MonthlyProgressLineChart, { type MonthlyTrendPoint } from '@/components/ortu/MonthlyProgressLineChart'
 
 type Siswa = {
   id: string
@@ -99,6 +100,7 @@ export default function PerkembanganPage() {
   const [selectedMonth, setSelectedMonth] = useState(now.getMonth() + 1)
   const [selectedYear, setSelectedYear] = useState(now.getFullYear())
   const [data, setData] = useState<PerkembanganRow[]>([])
+  const [yearlyData, setYearlyData] = useState<PerkembanganRow[]>([])
   const [mapelPeriode, setMapelPeriode] = useState<string[]>([])
   const [loadingSiswa, setLoadingSiswa] = useState(true)
   const [loading, setLoading] = useState(false)
@@ -154,6 +156,7 @@ export default function PerkembanganPage() {
     async function loadPerkembangan() {
       if (!selectedStudentId) {
         setData([])
+        setYearlyData([])
         setMapelPeriode([])
         setLoading(false)
         return
@@ -163,20 +166,28 @@ export default function PerkembanganPage() {
       setError('')
       const supabase = createClient()
 
-      // Data indikator yang sudah dinilai pada periode terpilih.
-      const { data: perkembangan, error: queryError } = await supabase
-        .from('v_perkembangan_bulanan_indikator')
-        .select(`
-          siswa_id, bulan, tahun, mapel, kode_indikator, nama_indikator,
-          jumlah_observasi, rata_rata_skor, skor_minimum, skor_maksimum
-        `)
-        .eq('siswa_id', selectedStudentId)
-        .eq('bulan', selectedMonth)
-        .eq('tahun', selectedYear)
-        .order('mapel')
-        .order('kode_indikator')
+      // Data indikator yang sudah dinilai pada periode terpilih + tren tahun terpilih.
+      const [{ data: perkembangan, error: queryError }, { data: yearlyRows }] = await Promise.all([
+        supabase
+          .from('v_perkembangan_bulanan_indikator')
+          .select(`
+            siswa_id, bulan, tahun, mapel, kode_indikator, nama_indikator,
+            jumlah_observasi, rata_rata_skor, skor_minimum, skor_maksimum
+          `)
+          .eq('siswa_id', selectedStudentId)
+          .eq('bulan', selectedMonth)
+          .eq('tahun', selectedYear)
+          .order('mapel')
+          .order('kode_indikator'),
+        supabase
+          .from('v_perkembangan_bulanan_indikator')
+          .select('bulan, rata_rata_skor, jumlah_observasi')
+          .eq('siswa_id', selectedStudentId)
+          .eq('tahun', selectedYear),
+      ])
 
       if (cancelled) return
+      setYearlyData((yearlyRows || []) as PerkembanganRow[])
 
       if (queryError) {
         console.error('Gagal mengambil perkembangan:', queryError)
@@ -265,6 +276,30 @@ export default function PerkembanganPage() {
   const rataRataKeseluruhan = totalObservasi > 0 ? totalSkor / totalObservasi : 0
   const totalMapelDinilai = Object.keys(groupedData).length
   const selectedStudent = siswaList.find((item) => item.id === selectedStudentId)
+
+  const monthlyTrendPoints = useMemo<MonthlyTrendPoint[]>(() => {
+    const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+    const byMonth = new Map<number, { weightedSum: number; obs: number }>()
+    yearlyData.forEach((row) => {
+      const m = Number(row.bulan)
+      if (!m) return
+      const obs = Math.max(1, Number(row.jumlah_observasi || 1))
+      const cur = byMonth.get(m) ?? { weightedSum: 0, obs: 0 }
+      cur.weightedSum += Number(row.rata_rata_skor || 0) * obs
+      cur.obs += obs
+      byMonth.set(m, cur)
+    })
+    return shortMonths.map((label, idx) => {
+      const month = idx + 1
+      const entry = byMonth.get(month)
+      return {
+        month,
+        label,
+        avgScore: entry && entry.obs > 0 ? entry.weightedSum / entry.obs : null,
+        observationCount: entry?.obs ?? 0,
+      }
+    })
+  }, [yearlyData])
 
   function handlePrint() {
     window.print()
@@ -502,6 +537,12 @@ export default function PerkembanganPage() {
                     })}
                   </section>
                 )}
+
+                <MonthlyProgressLineChart
+                  year={selectedYear}
+                  selectedMonth={selectedMonth}
+                  points={monthlyTrendPoints}
+                />
 
                 {data.length > 0 && (
                   <section className="print-section rounded-2xl border border-emerald-100 bg-white p-5">
