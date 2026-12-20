@@ -91,10 +91,12 @@ export default async function PlayLearningGamePage({
             <div className="overflow-x-auto">
               <table className="w-full min-w-[420px] text-left text-sm">
                 <thead className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                  <tr><th className="px-3 py-3">#</th><th className="px-3 py-3">Nama siswa</th><th className="px-3 py-3">Kelas</th><th className="px-3 py-3 text-right">Skor</th><th className="px-3 py-3 text-right">Salah</th><th className="px-3 py-3 text-right">Waktu</th></tr>
+                  <tr><th className="px-3 py-3">#</th><th className="px-3 py-3">Nama siswa</th><th className="px-3 py-3">Kelas</th><th className="px-3 py-3 text-right">Skor</th><th className="px-3 py-3 text-right">Benar</th><th className="px-3 py-3 text-right">Salah</th><th className="px-3 py-3 text-right">Tidak diisi</th><th className="px-3 py-3 text-right">Waktu</th></tr>
                 </thead>
                 <tbody>
-                  {(leaderboard as any[]).slice(0, 10).map((row, index) => (
+                  {(leaderboard as any[]).slice(0, 10).map((row, index) => {
+                    const hasTotal = row.total_questions != null && Number(row.total_questions) > 0
+                    return (
                     <tr key={`${row.student_id}-${index}`} className={`border-b border-slate-50 last:border-0 ${row.student_id === selectedStudent.id ? 'bg-emerald-50/60' : ''}`}>
                       <td className="px-3 py-3 font-black text-slate-500">{index + 1}</td>
                       <td className="px-3 py-3 font-bold text-slate-800">
@@ -105,14 +107,19 @@ export default async function PlayLearningGamePage({
                       </td>
                       <td className="px-3 py-3 text-slate-500">{row.class_name}</td>
                       <td className="px-3 py-3 text-right font-black text-emerald-800">{row.score}</td>
+                      <td className="px-3 py-3 text-right font-semibold text-emerald-700">
+                        {hasTotal ? `${row.correct_count ?? 0}/${row.total_questions}` : '-'}
+                      </td>
                       <td className="px-3 py-3 text-right text-slate-600">
-                        {row.total_questions != null && Number(row.total_questions) > 0
-                          ? `${row.wrong_count ?? 0}/${row.total_questions}`
-                          : '-'}
+                        {hasTotal ? `${row.wrong_count ?? 0}/${row.total_questions}` : '-'}
+                      </td>
+                      <td className="px-3 py-3 text-right text-amber-700">
+                        {hasTotal ? `${row.blank_count ?? 0}/${row.total_questions}` : '-'}
                       </td>
                       <td className="px-3 py-3 text-right text-slate-500">{formatDuration(row.duration_seconds)}</td>
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

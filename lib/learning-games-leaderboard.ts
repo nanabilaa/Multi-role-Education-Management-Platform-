@@ -8,7 +8,9 @@ export type LeaderboardRow = {
   game_title: string
   score: number
   duration_seconds: number
+  correct_count: number
   wrong_count: number
+  blank_count: number
   total_questions: number
   finished_at: string | null
 }
@@ -20,6 +22,7 @@ type RawAttemptRow = {
   duration_seconds: number | null
   wrong_count: number | null
   total_questions: number | null
+  mistakes?: unknown
   finished_at: string | null
   student:
     | { nama?: string | null; kelas?: string | null }
@@ -29,6 +32,109 @@ type RawAttemptRow = {
     | { title?: string | null }
     | { title?: string | null }[]
     | null
+}
+
+function isBlankAnswerValue(value: unknown): boolean {
+  const normalized = String(value ?? '').trim().toLowerCase()
+  return !normalized || normalized === '-' || normalized === 'tidak diisi' || normalized === 'kosong'
+}
+
+/**
+ * Menghitung jumlah soal Benar, Salah, dan Tidak Diisi secara akurat
+ * dari data `mistakes`/`answers`, `total_questions`, `wrong_count`, dan `score`.
+ */
+export function computeAttemptBreakdown(params: {
+  score: number | null
+  totalQuestions: number | null
+  wrongCount: number | null
+  mistakes?: unknown
+}): { correctCount: number; wrongCount: number; blankCount: number; totalQuestions: number } {
+  const totalQ = Math.max(0, Number(params.totalQuestions ?? 0))
+  const items = Array.isArray(params.mistakes) ? params.mistakes : []
+  const hasExplicitCorrect = items.some((m: any) => m?.is_correct === true)
+
+  if (hasExplicitCorrect) {
+    let correctCount = 0
+    let wrongCount = 0
+    let explicitBlank = 0
+
+    for (const item of items) {
+      if (item?.is_correct === true) {
+        correctCount += 1
+      } else if (isBlankAnswerValue(item?.selected_answer)) {
+        explicitBlank += 1
+      } else {
+        wrongCount += 1
+      }
+    }
+
+    const effectiveTotal = totalQ > 0 ? totalQ : correctCount + wrongCount + explicitBlank
+    const blankCount = Math.max(explicitBlank, effectiveTotal - correctCount - wrongCount)
+    return {
+      correctCount,
+      wrongCount,
+      blankCount: Math.max(0, blankCount),
+      totalQuestions: effectiveTotal,
+    }
+  }
+
+  const wrongCount = Math.max(0, Number(params.wrongCount ?? items.length ?? 0))
+  if (totalQ <= 0) {
+    return { correctCount: 0, wrongCount, blankCount: 0, totalQuestions: 0 }
+  }
+
+  const maxPossibleCorrect = Math.max(0, totalQ - wrongCount)
+  const score = params.score !== null && params.score !== undefined ? Number(params.score) : null
+
+  if (score !== null && Number.isFinite(score) && score >= 0) {
+    // Kasus 1: skor skala 0–100 (persentase bulat dari jumlah benar / total soal)
+    if (score <= 100) {
+      const candidates: number[] = []
+      for (let c = 0; c <= maxPossibleCorrect; c += 1) {
+        if (Math.round((c / totalQ) * 100) === score) {
+          candidates.push(c)
+        }
+      }
+      if (candidates.length === 1) {
+        const correctCount = candidates[0]
+        return {
+          correctCount,
+          wrongCount,
+          blankCount: Math.max(0, totalQ - wrongCount - correctCount),
+          totalQuestions: totalQ,
+        }
+      }
+      if (candidates.length > 1) {
+        const correctCount = candidates[candidates.length - 1]
+        return {
+          correctCount,
+          wrongCount,
+          blankCount: Math.max(0, totalQ - wrongCount - correctCount),
+          totalQuestions: totalQ,
+        }
+      }
+    }
+
+    // Kasus 2: skor kelipatan 10 per soal (template CBS)
+    if (score % 10 === 0) {
+      const byTen = score / 10
+      if (byTen >= 0 && byTen <= maxPossibleCorrect) {
+        return {
+          correctCount: byTen,
+          wrongCount,
+          blankCount: Math.max(0, totalQ - wrongCount - byTen),
+          totalQuestions: totalQ,
+        }
+      }
+    }
+  }
+
+  return {
+    correctCount: maxPossibleCorrect,
+    wrongCount,
+    blankCount: 0,
+    totalQuestions: totalQ,
+  }
 }
 
 function isBetterAttempt(candidate: RawAttemptRow, currentBest: RawAttemptRow): boolean {
@@ -56,7 +162,7 @@ export async function getLearningGameLeaderboard(
   let query = admin
     .from('learning_game_attempts')
     .select(
-      'student_id, game_id, score, duration_seconds, wrong_count, total_questions, finished_at, student:siswa(nama, kelas), game:learning_games(title)'
+      'student_id, game_id, score, duration_seconds, wrong_count, total_questions, mistakes, finished_at, student:siswa(nama, kelas), game:learning_games(title)'
     )
     .eq('status', 'completed')
     .not('score', 'is', null)
@@ -89,6 +195,13 @@ export async function getLearningGameLeaderboard(
       const game = Array.isArray(best.game) ? best.game[0] : best.game
       if (!student?.nama) continue
 
+      const breakdown = computeAttemptBreakdown({
+        score: best.score,
+        totalQuestions: best.total_questions,
+        wrongCount: best.wrong_count,
+        mistakes: best.mistakes,
+      })
+
       rows.push({
         student_id: best.student_id,
         student_name: String(student.nama),
@@ -97,8 +210,10 @@ export async function getLearningGameLeaderboard(
         game_title: String(game?.title || 'Quiz & TO'),
         score: Number(best.score ?? 0),
         duration_seconds: Math.max(0, Number(best.duration_seconds ?? 0)),
-        wrong_count: Math.max(0, Number(best.wrong_count ?? 0)),
-        total_questions: Math.max(0, Number(best.total_questions ?? 0)),
+        correct_count: breakdown.correctCount,
+        wrong_count: breakdown.wrongCount,
+        blank_count: breakdown.blankCount,
+        total_questions: breakdown.totalQuestions,
         finished_at: best.finished_at,
       })
     }
@@ -111,8 +226,12 @@ export async function getLearningGameLeaderboard(
       const existing = byStudent.get(best.student_id)
       const score = Number(best.score ?? 0)
       const duration = Math.max(0, Number(best.duration_seconds ?? 0))
-      const wrong = Math.max(0, Number(best.wrong_count ?? 0))
-      const total = Math.max(0, Number(best.total_questions ?? 0))
+      const breakdown = computeAttemptBreakdown({
+        score: best.score,
+        totalQuestions: best.total_questions,
+        wrongCount: best.wrong_count,
+        mistakes: best.mistakes,
+      })
 
       if (!existing) {
         byStudent.set(best.student_id, {
@@ -123,15 +242,19 @@ export async function getLearningGameLeaderboard(
           game_title: 'Semua Quiz & TO',
           score,
           duration_seconds: duration,
-          wrong_count: wrong,
-          total_questions: total,
+          correct_count: breakdown.correctCount,
+          wrong_count: breakdown.wrongCount,
+          blank_count: breakdown.blankCount,
+          total_questions: breakdown.totalQuestions,
           finished_at: best.finished_at,
         })
       } else {
         existing.score += score
         existing.duration_seconds += duration
-        existing.wrong_count += wrong
-        existing.total_questions += total
+        existing.correct_count += breakdown.correctCount
+        existing.wrong_count += breakdown.wrongCount
+        existing.blank_count += breakdown.blankCount
+        existing.total_questions += breakdown.totalQuestions
         if (
           best.finished_at &&
           (!existing.finished_at || Date.parse(best.finished_at) > Date.parse(existing.finished_at))

@@ -146,13 +146,16 @@ export default async function LearningGamesLeaderboardPage({
                     <th className="px-5 py-4">Nama siswa</th>
                     <th className="px-5 py-4">Kelas</th>
                     <th className="px-5 py-4 text-right">Total skor</th>
+                    <th className="px-5 py-4 text-right">Benar</th>
                     <th className="px-5 py-4 text-right">Salah</th>
+                    <th className="px-5 py-4 text-right">Tidak diisi</th>
                     <th className="px-5 py-4 text-right">Total waktu</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(data as any[]).map((row, index) => {
                     const isMine = myStudentIds.has(row.student_id)
+                    const hasTotal = row.total_questions != null && Number(row.total_questions) > 0
                     return (
                     <tr key={row.student_id} className={`border-t border-slate-100 ${isMine ? 'bg-emerald-50/60' : ''}`}>
                       <td className="px-5 py-4">
@@ -173,10 +176,14 @@ export default async function LearningGamesLeaderboardPage({
                       </td>
                       <td className="px-5 py-4 text-slate-500">{row.class_name}</td>
                       <td className="px-5 py-4 text-right font-black text-emerald-800">{row.score}</td>
+                      <td className="px-5 py-4 text-right font-semibold text-emerald-700">
+                        {hasTotal ? `${row.correct_count ?? 0}/${row.total_questions}` : '-'}
+                      </td>
                       <td className="px-5 py-4 text-right text-slate-600">
-                        {row.total_questions != null && Number(row.total_questions) > 0
-                          ? `${row.wrong_count ?? 0}/${row.total_questions}`
-                          : '-'}
+                        {hasTotal ? `${row.wrong_count ?? 0}/${row.total_questions}` : '-'}
+                      </td>
+                      <td className="px-5 py-4 text-right text-amber-700">
+                        {hasTotal ? `${row.blank_count ?? 0}/${row.total_questions}` : '-'}
                       </td>
                       <td className="px-5 py-4 text-right text-slate-500">{formatDuration(row.duration_seconds)}</td>
                     </tr>

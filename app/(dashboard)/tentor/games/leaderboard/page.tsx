@@ -6,7 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import ExportDocumentButtons from '@/components/ui/ExportDocumentButtons'
 import EssayReviewQueue, { type PendingEssayAttempt } from '@/components/tentor/EssayReviewQueue'
 import { extractQuestionsFromHtml, type ParsedQuizQuestion } from '@/lib/learning-games-questions'
-import { getLearningGameLeaderboard } from '@/lib/learning-games-leaderboard'
+import { computeAttemptBreakdown, getLearningGameLeaderboard } from '@/lib/learning-games-leaderboard'
 
 export const dynamic = 'force-dynamic'
 
@@ -109,6 +109,12 @@ export default async function TentorLearningGamesLeaderboardPage({
     const rawMistakes = Array.isArray(attempt.mistakes) ? attempt.mistakes : []
     const hasExplicitCorrect = rawMistakes.some((m: any) => m.is_correct === true)
     const parsedQuestions = game?.id ? parsedQuestionsByGame.get(String(game.id)) : undefined
+    const breakdown = computeAttemptBreakdown({
+      score: attempt.score,
+      totalQuestions: attempt.total_questions,
+      wrongCount: attempt.wrong_count,
+      mistakes: rawMistakes,
+    })
 
     if (!hasExplicitCorrect && parsedQuestions && parsedQuestions.length > 0) {
       const wrongByQuestion = new Map<string, any>()
@@ -124,6 +130,8 @@ export default async function TentorLearningGamesLeaderboardPage({
         }
       }
 
+      const allBlankRemaining = breakdown.correctCount === 0 && breakdown.blankCount > 0
+
       const fullItems = parsedQuestions.map((q) => {
         const qKey = normalizeQuestionText(q.question)
         const wrong = (qKey ? wrongByQuestion.get(qKey) : undefined) ?? wrongByNumber.get(q.number)
@@ -134,6 +142,17 @@ export default async function TentorLearningGamesLeaderboardPage({
             selected_answer: wrong.selected_answer || '-',
             correct_answer: wrong.correct_answer || q.correctAnswer || '-',
             is_correct: false,
+            is_blank: false,
+          }
+        }
+        if (allBlankRemaining) {
+          return {
+            number: q.number,
+            question: q.question,
+            selected_answer: 'Tidak diisi',
+            correct_answer: q.correctAnswer || '-',
+            is_correct: false,
+            is_blank: true,
           }
         }
         return {
@@ -142,16 +161,17 @@ export default async function TentorLearningGamesLeaderboardPage({
           selected_answer: q.correctAnswer || '-',
           correct_answer: q.correctAnswer || '-',
           is_correct: true,
+          is_blank: false,
         }
       })
 
-      return { ...attempt, resolvedItems: fullItems }
+      return { ...attempt, resolvedItems: fullItems, breakdown }
     }
 
     const sorted = [...rawMistakes].sort(
       (a: any, b: any) => Number(a?.number ?? 0) - Number(b?.number ?? 0)
     )
-    return { ...attempt, resolvedItems: sorted }
+    return { ...attempt, resolvedItems: sorted, breakdown }
   })
 
   const detailQuestionRows: Record<string, string | number>[] = []
@@ -166,39 +186,52 @@ export default async function TentorLearningGamesLeaderboardPage({
     const items = Array.isArray(attempt.resolvedItems) ? attempt.resolvedItems : []
     const essays = Array.isArray(attempt.essay_answers) ? attempt.essay_answers : []
     const hasExplicitCorrect = items.some((m: any) => m.is_correct === true)
+    const { correctCount, wrongCount, blankCount, totalQuestions } = attempt.breakdown
 
     for (const m of items) {
       const isCorrect = m.is_correct === true
+      const isBlank =
+        m.is_blank === true ||
+        (!isCorrect && (!m.selected_answer || m.selected_answer === '-' || String(m.selected_answer).toLowerCase() === 'tidak diisi'))
       detailQuestionRows.push({
         siswa: siswaLabel,
         kelas: kelasLabel,
         quiz: quizTitle,
         skor: skorLabel,
-        status: isCorrect ? 'Benar' : 'Salah',
+        status: isCorrect ? 'Benar' : isBlank ? 'Tidak Diisi' : 'Salah',
         nomor: m.number ?? '-',
         pertanyaan: m.question || '-',
-        jawaban: m.selected_answer || '-',
+        jawaban: isBlank ? 'Tidak diisi' : m.selected_answer || '-',
         kunci: m.correct_answer || '-',
       })
     }
 
-    if (!hasExplicitCorrect && attempt.total_questions != null) {
-      const totalQ = Number(attempt.total_questions)
-      const wrongQ = Number(attempt.wrong_count ?? items.length)
-      const correctQ = Math.max(0, totalQ - wrongQ)
-      if (correctQ > 0 && items.length > 0) {
-        detailQuestionRows.push({
-          siswa: siswaLabel,
-          kelas: kelasLabel,
-          quiz: quizTitle,
-          skor: skorLabel,
-          status: `Benar (${correctQ} soal)`,
-          nomor: '-',
-          pertanyaan: `${correctQ} dari ${totalQ} soal lainnya dijawab benar oleh siswa`,
-          jawaban: 'Sesuai kunci jawaban',
-          kunci: '-',
-        })
-      }
+    if (blankCount > 0 && !items.some((m: any) => m.is_blank === true)) {
+      detailQuestionRows.push({
+        siswa: siswaLabel,
+        kelas: kelasLabel,
+        quiz: quizTitle,
+        skor: skorLabel,
+        status: `Tidak Diisi (${blankCount} soal)`,
+        nomor: '-',
+        pertanyaan: `${blankCount} dari ${totalQuestions} soal tidak diisi oleh siswa`,
+        jawaban: 'Tidak diisi',
+        kunci: '-',
+      })
+    }
+
+    if (!hasExplicitCorrect && totalQuestions > 0 && correctCount > 0 && items.length <= wrongCount) {
+      detailQuestionRows.push({
+        siswa: siswaLabel,
+        kelas: kelasLabel,
+        quiz: quizTitle,
+        skor: skorLabel,
+        status: `Benar (${correctCount} soal)`,
+        nomor: '-',
+        pertanyaan: `${correctCount} dari ${totalQuestions} soal dijawab benar oleh siswa`,
+        jawaban: 'Sesuai kunci jawaban',
+        kunci: '-',
+      })
     }
 
     for (const e of essays) {
@@ -273,13 +306,15 @@ export default async function TentorLearningGamesLeaderboardPage({
                 { header: 'Total Skor', key: 'skor', align: 'right' },
                 { header: 'Benar', key: 'benar', align: 'right' },
                 { header: 'Salah', key: 'salah', align: 'right' },
+                { header: 'Tidak Diisi', key: 'kosong', align: 'right' },
                 { header: 'Waktu', key: 'waktu', align: 'right' },
               ]}
               rows={((data as any[]) ?? []).map((row, idx) => {
                 const hasTotal = row.total_questions != null && Number(row.total_questions) > 0
                 const totalQ = Number(row.total_questions ?? 0)
+                const correctQ = Number(row.correct_count ?? 0)
                 const wrongQ = Number(row.wrong_count ?? 0)
-                const correctQ = Math.max(0, totalQ - wrongQ)
+                const blankQ = Number(row.blank_count ?? 0)
                 return {
                   peringkat: idx + 1,
                   nama: row.student_name,
@@ -287,6 +322,7 @@ export default async function TentorLearningGamesLeaderboardPage({
                   skor: row.score,
                   benar: hasTotal ? `${correctQ}/${totalQ}` : '-',
                   salah: hasTotal ? `${wrongQ}/${totalQ}` : '-',
+                  kosong: hasTotal ? `${blankQ}/${totalQ}` : '-',
                   waktu: formatDuration(row.duration_seconds),
                 }
               })}
@@ -379,6 +415,7 @@ export default async function TentorLearningGamesLeaderboardPage({
                     <th className="px-5 py-4 text-right">Total skor</th>
                     <th className="px-5 py-4 text-right">Benar</th>
                     <th className="px-5 py-4 text-right">Salah</th>
+                    <th className="px-5 py-4 text-right">Tidak diisi</th>
                     <th className="px-5 py-4 text-right">Total waktu</th>
                   </tr>
                 </thead>
@@ -386,8 +423,9 @@ export default async function TentorLearningGamesLeaderboardPage({
                   {(data as any[]).map((row, index) => {
                     const hasTotal = row.total_questions != null && Number(row.total_questions) > 0
                     const totalQ = Number(row.total_questions ?? 0)
+                    const correctQ = Number(row.correct_count ?? 0)
                     const wrongQ = Number(row.wrong_count ?? 0)
-                    const correctQ = Math.max(0, totalQ - wrongQ)
+                    const blankQ = Number(row.blank_count ?? 0)
                     return (
                     <tr key={row.student_id} className="border-t border-slate-100">
                       <td className="px-5 py-4 font-black text-slate-500">{index + 1}</td>
@@ -399,6 +437,9 @@ export default async function TentorLearningGamesLeaderboardPage({
                       </td>
                       <td className="px-5 py-4 text-right text-slate-600">
                         {hasTotal ? `${wrongQ}/${totalQ}` : '-'}
+                      </td>
+                      <td className="px-5 py-4 text-right text-amber-700">
+                        {hasTotal ? `${blankQ}/${totalQ}` : '-'}
                       </td>
                       <td className="px-5 py-4 text-right text-slate-500">{formatDuration(row.duration_seconds)}</td>
                     </tr>
@@ -442,15 +483,18 @@ export default async function TentorLearningGamesLeaderboardPage({
                           {game?.title ?? 'Quiz & TO'} · {attempt.finished_at ? new Date(attempt.finished_at).toLocaleString('id-ID') : '-'}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 text-xs font-bold">
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
                         <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">Skor: {attempt.score}</span>
-                        {attempt.total_questions != null && (
+                        {attempt.breakdown.totalQuestions > 0 && (
                           <>
                             <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">
-                              Benar: {Math.max(0, Number(attempt.total_questions) - Number(attempt.wrong_count ?? mistakes.length))} / {attempt.total_questions}
+                              Benar: {attempt.breakdown.correctCount} / {attempt.breakdown.totalQuestions}
                             </span>
                             <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-700">
-                              Salah: {attempt.wrong_count ?? mistakes.length} / {attempt.total_questions}
+                              Salah: {attempt.breakdown.wrongCount} / {attempt.breakdown.totalQuestions}
+                            </span>
+                            <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-800">
+                              Tidak diisi: {attempt.breakdown.blankCount} / {attempt.breakdown.totalQuestions}
                             </span>
                           </>
                         )}
@@ -461,11 +505,16 @@ export default async function TentorLearningGamesLeaderboardPage({
                       <div className="mt-3 space-y-2 rounded-2xl bg-slate-50 p-3.5 text-xs">
                         {mistakes.map((m: any, i: number) => {
                           const isCorrect = m.is_correct === true
+                          const isBlank = m.is_blank === true
                           return (
                             <div
                               key={i}
                               className={`rounded-xl border bg-white p-3 ${
-                                isCorrect ? 'border-emerald-200' : 'border-rose-100'
+                                isCorrect
+                                  ? 'border-emerald-200'
+                                  : isBlank
+                                    ? 'border-amber-200'
+                                    : 'border-rose-100'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -476,14 +525,16 @@ export default async function TentorLearningGamesLeaderboardPage({
                                   className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                                     isCorrect
                                       ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-rose-100 text-rose-700'
+                                      : isBlank
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-rose-100 text-rose-700'
                                   }`}
                                 >
-                                  {isCorrect ? 'Benar' : 'Salah'}
+                                  {isCorrect ? 'Benar' : isBlank ? 'Tidak diisi' : 'Salah'}
                                 </span>
                               </div>
-                              <p className={`mt-1 ${isCorrect ? 'text-emerald-700' : 'text-rose-700'}`}>
-                                Jawaban siswa: <span className="font-semibold">{m.selected_answer || '-'}</span>
+                              <p className={`mt-1 ${isCorrect ? 'text-emerald-700' : isBlank ? 'text-amber-700' : 'text-rose-700'}`}>
+                                Jawaban siswa: <span className="font-semibold">{isBlank ? 'Tidak diisi' : m.selected_answer || '-'}</span>
                               </p>
                               {!isCorrect && (
                                 <p className="text-emerald-700">
