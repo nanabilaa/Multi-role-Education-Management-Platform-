@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import {
+  BookOpen,
   CalendarDays,
   Gamepad2,
   LayoutDashboard,
@@ -33,6 +34,11 @@ const menuItems = [
     label: 'Quiz & TO',
     href: '/ortu/games',
     icon: Gamepad2,
+  },
+  {
+    label: 'Modul',
+    href: '/ortu/modul',
+    icon: BookOpen,
   },
   {
     label: 'Jadwal',
