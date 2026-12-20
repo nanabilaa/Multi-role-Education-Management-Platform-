@@ -76,6 +76,13 @@ export default function GamePlayer({ gameId, studentId, studentName }: Props) {
           totalQuestions: event.data.totalQuestions ?? null,
           wrongCount: event.data.wrongCount ?? null,
           mistakes: Array.isArray(event.data.mistakes) ? event.data.mistakes : null,
+          answers: Array.isArray(event.data.answers)
+            ? event.data.answers
+            : Array.isArray(event.data.questionResults)
+              ? event.data.questionResults
+              : Array.isArray(event.data.allAnswers)
+                ? event.data.allAnswers
+                : null,
           essayAnswers: Array.isArray(event.data.essayAnswers) ? event.data.essayAnswers : null,
         }),
       })

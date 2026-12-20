@@ -1,7 +1,8 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { Gamepad2, Loader2, Plus, Trash2, UploadCloud } from 'lucide-react'
+import Link from 'next/link'
+import { Gamepad2, Loader2, Plus, Trash2, Trophy, UploadCloud } from 'lucide-react'
 
 type Game = {
   id: string
@@ -224,9 +225,18 @@ export default function GamesManager({
                       Oleh {game.uploaded_by === currentUserId ? 'Anda' : game.uploader_name || 'Tentor'}
                     </span>
                   </div>
-                  <span className="text-xs text-slate-400">
-                    {new Date(game.created_at).toLocaleDateString('id-ID')}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <Link
+                      href={`/tentor/games/leaderboard?gameId=${game.id}`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100"
+                    >
+                      <Trophy className="h-3.5 w-3.5" />
+                      Leaderboard
+                    </Link>
+                    <span className="text-xs text-slate-400">
+                      {new Date(game.created_at).toLocaleDateString('id-ID')}
+                    </span>
+                  </div>
                 </div>
               </article>
             ))}

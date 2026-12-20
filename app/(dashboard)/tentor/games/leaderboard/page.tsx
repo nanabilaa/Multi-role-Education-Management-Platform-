@@ -13,27 +13,116 @@ function formatDuration(value: number | null) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-export default async function TentorLearningGamesLeaderboardPage() {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export default async function TentorLearningGamesLeaderboardPage({
+  searchParams,
+}: {
+  searchParams?: { gameId?: string }
+}) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
+  const rawGameId = String(searchParams?.gameId || '').trim()
+  const selectedGameId = UUID_RE.test(rawGameId) ? rawGameId : null
+
   const admin = createAdminClient()
-  const [{ data, error }, { data: recentAttempts, error: recentError }, { data: pendingEssays, error: pendingError }] = await Promise.all([
-    supabase.rpc('get_learning_game_leaderboard', { p_game_id: null }),
+
+  let recentQuery = admin
+    .from('learning_game_attempts')
+    .select('id, score, total_questions, wrong_count, mistakes, essay_answers, finished_at, game:learning_games(title), student:siswa(kode_siswa, nama, kelas)')
+    .eq('status', 'completed')
+    .order('finished_at', { ascending: false })
+    .limit(50)
+
+  let pendingQuery = admin
+    .from('learning_game_attempts')
+    .select('id, finished_at, total_questions, wrong_count, essay_answers, game:learning_games(title), student:siswa(kode_siswa, nama, kelas)')
+    .eq('status', 'pending_review')
+    .order('finished_at', { ascending: false })
+    .limit(30)
+
+  if (selectedGameId) {
+    recentQuery = recentQuery.eq('game_id', selectedGameId)
+    pendingQuery = pendingQuery.eq('game_id', selectedGameId)
+  }
+
+  const [
+    { data: gamesList },
+    { data, error },
+    { data: recentAttempts, error: recentError },
+    { data: pendingEssays, error: pendingError },
+  ] = await Promise.all([
     admin
-      .from('learning_game_attempts')
-      .select('id, score, total_questions, wrong_count, mistakes, finished_at, game:learning_games(title), student:siswa(kode_siswa, nama, kelas)')
-      .eq('status', 'completed')
-      .order('finished_at', { ascending: false })
-      .limit(20),
-    admin
-      .from('learning_game_attempts')
-      .select('id, finished_at, total_questions, wrong_count, essay_answers, game:learning_games(title), student:siswa(kode_siswa, nama, kelas)')
-      .eq('status', 'pending_review')
-      .order('finished_at', { ascending: false })
-      .limit(30),
+      .from('learning_games')
+      .select('id, title, subject, class_level')
+      .order('created_at', { ascending: false }),
+    supabase.rpc('get_learning_game_leaderboard', { p_game_id: selectedGameId }),
+    recentQuery,
+    pendingQuery,
   ])
+
+  const selectedGame = (gamesList ?? []).find((g: any) => g.id === selectedGameId) ?? null
+
+  const detailQuestionRows: Record<string, string | number>[] = []
+  for (const attempt of (recentAttempts as any[]) ?? []) {
+    const student = Array.isArray(attempt.student) ? attempt.student[0] : attempt.student
+    const game = Array.isArray(attempt.game) ? attempt.game[0] : attempt.game
+    const siswaLabel = `${student?.kode_siswa ? `${student.kode_siswa} · ` : ''}${student?.nama ?? 'Siswa'}`
+    const kelasLabel = student?.kelas ?? '-'
+    const quizTitle = game?.title ?? 'Quiz & TO'
+    const skorLabel = attempt.score ?? '-'
+
+    const mistakes = Array.isArray(attempt.mistakes) ? attempt.mistakes : []
+    const essays = Array.isArray(attempt.essay_answers) ? attempt.essay_answers : []
+
+    for (const m of mistakes) {
+      const isCorrect = m.is_correct === true
+      detailQuestionRows.push({
+        siswa: siswaLabel,
+        kelas: kelasLabel,
+        quiz: quizTitle,
+        skor: skorLabel,
+        status: isCorrect ? 'Benar' : 'Salah',
+        nomor: m.number ?? '-',
+        pertanyaan: m.question || '-',
+        jawaban: m.selected_answer || '-',
+        kunci: m.correct_answer || '-',
+      })
+    }
+
+    for (const e of essays) {
+      if (Number(e.number) === 0) continue
+      detailQuestionRows.push({
+        siswa: siswaLabel,
+        kelas: kelasLabel,
+        quiz: quizTitle,
+        skor: skorLabel,
+        status: 'Uraian',
+        nomor: e.number ?? '-',
+        pertanyaan: e.question || '-',
+        jawaban: e.answer || '-',
+        kunci: '-',
+      })
+    }
+
+    if (mistakes.length === 0 && essays.length === 0) {
+      const totalQ = attempt.total_questions != null ? Number(attempt.total_questions) : null
+      const wrongQ = attempt.wrong_count != null ? Number(attempt.wrong_count) : 0
+      detailQuestionRows.push({
+        siswa: siswaLabel,
+        kelas: kelasLabel,
+        quiz: quizTitle,
+        skor: skorLabel,
+        status: wrongQ === 0 ? 'Benar Semua' : `Salah ${wrongQ}`,
+        nomor: '-',
+        pertanyaan: totalQ != null && wrongQ === 0 ? `Semua ${totalQ} soal dijawab benar` : 'Detail per soal tidak tersedia',
+        jawaban: '-',
+        kunci: '-',
+      })
+    }
+  }
 
   return (
     <main className="min-h-screen bg-[#F8FAF7] px-4 py-6 sm:px-6 lg:px-8">
@@ -47,14 +136,27 @@ export default async function TentorLearningGamesLeaderboardPage() {
               <Trophy className="h-8 w-8" />
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/70">Tentor Portal</p>
-                <h1 className="text-2xl font-black sm:text-3xl">Leaderboard Siswa</h1>
+                <h1 className="text-2xl font-black sm:text-3xl">
+                  {selectedGame ? `Leaderboard: ${selectedGame.title}` : 'Leaderboard Siswa'}
+                </h1>
               </div>
             </div>
             <ExportDocumentButtons
               compact
-              title="Leaderboard Quiz & TO Siswa CBS"
+              title={
+                selectedGame
+                  ? `Leaderboard ${selectedGame.title} — CBS`
+                  : 'Leaderboard Quiz & TO Siswa CBS'
+              }
               subtitle={`Total peserta: ${(data ?? []).length} siswa`}
-              filename="leaderboard-quiz-to-cbs"
+              filename={
+                selectedGame
+                  ? `leaderboard-${String(selectedGame.title || 'quiz')
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, '-')
+                      .replace(/^-|-$/g, '')}`
+                  : 'leaderboard-quiz-to-cbs'
+              }
               columns={[
                 { header: 'Peringkat', key: 'peringkat', align: 'center' },
                 { header: 'Nama Siswa', key: 'nama' },
@@ -71,10 +173,69 @@ export default async function TentorLearningGamesLeaderboardPage() {
                 salah: row.total_questions != null && Number(row.total_questions) > 0 ? `${row.wrong_count ?? 0}/${row.total_questions}` : '-',
                 waktu: formatDuration(row.duration_seconds),
               }))}
+              extraSections={
+                detailQuestionRows.length > 0
+                  ? [
+                      {
+                        title: 'Detail Soal Salah, Benar & Uraian Siswa',
+                        subtitle: 'Rincian soal dari pengerjaan Quiz & TO terbaru.',
+                        columns: [
+                          { header: 'Siswa', key: 'siswa' },
+                          { header: 'Kelas', key: 'kelas', align: 'center' },
+                          { header: 'Quiz & TO', key: 'quiz' },
+                          { header: 'Skor', key: 'skor', align: 'right' },
+                          { header: 'Status', key: 'status', align: 'center' },
+                          { header: 'No', key: 'nomor', align: 'center' },
+                          { header: 'Pertanyaan', key: 'pertanyaan' },
+                          { header: 'Jawaban Siswa', key: 'jawaban' },
+                          { header: 'Kunci Jawaban', key: 'kunci' },
+                        ],
+                        rows: detailQuestionRows,
+                      },
+                    ]
+                  : undefined
+              }
             />
           </div>
-          <p className="mt-3 text-sm text-white/80">Pantau akumulasi skor terbaik siswa dari seluruh Quiz &amp; TO CBS.</p>
+          <p className="mt-3 text-sm text-white/80">
+            {selectedGame
+              ? 'Menampilkan peringkat dan rincian jawaban siswa khusus untuk Quiz & TO ini.'
+              : 'Pantau akumulasi skor terbaik siswa dari seluruh Quiz & TO CBS.'}
+          </p>
         </section>
+
+        {(gamesList ?? []).length > 0 && (
+          <section className="rounded-3xl border border-[#DDE9DB] bg-white p-4 shadow-sm">
+            <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+              Pilih Leaderboard per Quiz &amp; TO
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/tentor/games/leaderboard"
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  !selectedGameId
+                    ? 'bg-[#0B513B] text-white'
+                    : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Semua Quiz &amp; TO
+              </Link>
+              {(gamesList ?? []).map((g: any) => (
+                <Link
+                  key={g.id}
+                  href={`/tentor/games/leaderboard?gameId=${g.id}`}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    selectedGameId === g.id
+                      ? 'bg-[#0B513B] text-white'
+                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {g.title}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         <EssayReviewQueue
           initialAttempts={(pendingEssays ?? []) as PendingEssayAttempt[]}
@@ -128,8 +289,8 @@ export default async function TentorLearningGamesLeaderboardPage() {
           <div className="flex items-center gap-2 border-b border-slate-100 p-5">
             <AlertCircle className="h-5 w-5 text-rose-600" />
             <div>
-              <h2 className="font-black text-slate-900">Evaluasi Kesalahan Siswa Terbaru</h2>
-              <p className="text-xs text-slate-500">Pantau soal yang paling sering salah dijawab oleh siswa.</p>
+              <h2 className="font-black text-slate-900">Evaluasi Jawaban Siswa Terbaru</h2>
+              <p className="text-xs text-slate-500">Pantau rincian soal yang dijawab benar maupun salah oleh siswa.</p>
             </div>
           </div>
           {recentError ? (
@@ -167,14 +328,41 @@ export default async function TentorLearningGamesLeaderboardPage() {
                       </div>
                     </summary>
                     {mistakes.length > 0 ? (
-                      <div className="mt-3 space-y-2 rounded-2xl bg-rose-50/60 p-3.5 text-xs">
-                        {mistakes.map((m: any, i: number) => (
-                          <div key={i} className="rounded-xl border border-rose-100 bg-white p-3">
-                            <p className="font-bold text-slate-800">{m.number ? `No. ${m.number}: ` : ''}{m.question || 'Soal'}</p>
-                            <p className="mt-1 text-rose-700">Jawaban siswa: <span className="font-semibold">{m.selected_answer || '-'}</span></p>
-                            <p className="text-emerald-700">Jawaban benar: <span className="font-semibold">{m.correct_answer || '-'}</span></p>
-                          </div>
-                        ))}
+                      <div className="mt-3 space-y-2 rounded-2xl bg-slate-50 p-3.5 text-xs">
+                        {mistakes.map((m: any, i: number) => {
+                          const isCorrect = m.is_correct === true
+                          return (
+                            <div
+                              key={i}
+                              className={`rounded-xl border bg-white p-3 ${
+                                isCorrect ? 'border-emerald-200' : 'border-rose-100'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="font-bold text-slate-800">
+                                  {m.number ? `No. ${m.number}: ` : ''}{m.question || 'Soal'}
+                                </p>
+                                <span
+                                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                    isCorrect
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-rose-100 text-rose-700'
+                                  }`}
+                                >
+                                  {isCorrect ? 'Benar' : 'Salah'}
+                                </span>
+                              </div>
+                              <p className={`mt-1 ${isCorrect ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                Jawaban siswa: <span className="font-semibold">{m.selected_answer || '-'}</span>
+                              </p>
+                              {!isCorrect && (
+                                <p className="text-emerald-700">
+                                  Jawaban benar: <span className="font-semibold">{m.correct_answer || '-'}</span>
+                                </p>
+                              )}
+                            </div>
+                          )
+                        })}
                       </div>
                     ) : attempt.total_questions != null && (attempt.wrong_count ?? 0) === 0 ? (
                       <p className="mt-3 text-xs font-semibold text-emerald-700">Semua soal dijawab benar.</p>

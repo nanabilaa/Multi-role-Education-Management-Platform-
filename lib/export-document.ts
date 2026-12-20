@@ -9,6 +9,13 @@ export type ExportSummaryItem = {
   value: string
 }
 
+export type ExportSection = {
+  title: string
+  subtitle?: string
+  columns: ExportColumn[]
+  rows: Record<string, string | number | null | undefined>[]
+}
+
 export type ExportDocumentOptions = {
   title: string
   subtitle?: string
@@ -17,6 +24,7 @@ export type ExportDocumentOptions = {
   rows: Record<string, string | number | null | undefined>[]
   summary?: ExportSummaryItem[]
   orientation?: 'portrait' | 'landscape'
+  extraSections?: ExportSection[]
 }
 
 export async function exportTableToPdf({
@@ -27,6 +35,7 @@ export async function exportTableToPdf({
   rows,
   summary = [],
   orientation,
+  extraSections = [],
 }: ExportDocumentOptions) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([
     import('jspdf'),
@@ -129,6 +138,69 @@ export async function exportTableToPdf({
     columnStyles,
   })
 
+  for (const section of extraSections) {
+    if (!section.rows || section.rows.length === 0) continue
+
+    const prevY = (doc as any).lastAutoTable?.finalY ?? currentY
+    let sectionY = prevY + 10
+    if (sectionY > pageHeight - 36) {
+      doc.addPage()
+      sectionY = 18
+    }
+
+    doc.setTextColor(6, 61, 39)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10.5)
+    doc.text(section.title, marginX, sectionY, { maxWidth: pageWidth - marginX * 2 })
+    sectionY += 5
+
+    if (section.subtitle) {
+      doc.setTextColor(71, 85, 105)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(8.5)
+      doc.text(section.subtitle, marginX, sectionY, { maxWidth: pageWidth - marginX * 2 })
+      sectionY += 5
+    }
+
+    const secColStyles: Record<number, { halign?: 'left' | 'right' | 'center' }> = {}
+    section.columns.forEach((col, idx) => {
+      if (col.align) secColStyles[idx] = { halign: col.align }
+    })
+
+    autoTable(doc, {
+      startY: sectionY,
+      head: [section.columns.map((col) => col.header)],
+      body: section.rows.map((row) =>
+        section.columns.map((col) => {
+          const val = row[col.key]
+          return val === null || val === undefined || val === '' ? '-' : String(val)
+        })
+      ),
+      theme: 'grid',
+      margin: { left: marginX, right: marginX, bottom: 16 },
+      styles: {
+        fontSize: 8,
+        cellPadding: 2.4,
+        textColor: [30, 41, 59],
+        lineColor: [215, 224, 218],
+        lineWidth: 0.2,
+        overflow: 'linebreak',
+        valign: 'middle',
+      },
+      headStyles: {
+        fillColor: [6, 61, 39],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 8,
+        valign: 'middle',
+      },
+      alternateRowStyles: {
+        fillColor: [248, 250, 247],
+      },
+      columnStyles: secColStyles,
+    })
+  }
+
   const totalPages = doc.getNumberOfPages()
   for (let page = 1; page <= totalPages; page += 1) {
     doc.setPage(page)
@@ -154,6 +226,7 @@ export async function exportTableToExcel({
   columns,
   rows,
   summary = [],
+  extraSections = [],
 }: ExportDocumentOptions) {
   const ExcelJS = (await import('exceljs')).default
   const workbook = new ExcelJS.Workbook()
@@ -306,6 +379,28 @@ export async function exportTableToExcel({
     }
     sheet.getColumn(idx + 1).width = Math.max(maxLen, 14)
   })
+
+  for (const section of extraSections) {
+    if (!section.rows || section.rows.length === 0) continue
+    const safeTitle = section.title.slice(0, 31).replace(/[\\/*?:[\]]/g, '') || 'Detail'
+    const extraSheet = workbook.addWorksheet(safeTitle)
+    const secHead = extraSheet.addRow(section.columns.map((c) => c.header))
+    secHead.eachCell((cell) => {
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } }
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF063D27' } }
+    })
+    for (const r of section.rows) {
+      extraSheet.addRow(
+        section.columns.map((c) => {
+          const v = r[c.key]
+          return v === null || v === undefined || v === '' ? '-' : v
+        })
+      )
+    }
+    section.columns.forEach((col, idx) => {
+      extraSheet.getColumn(idx + 1).width = Math.max(col.header.length + 4, 18)
+    })
+  }
 
   const buffer = await workbook.xlsx.writeBuffer()
   const blob = new Blob([buffer], {

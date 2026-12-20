@@ -54,14 +54,41 @@ export async function POST(
       rawWrong !== undefined && rawWrong !== null && Number.isInteger(Number(rawWrong)) && Number(rawWrong) >= 0
         ? Number(rawWrong)
         : null
-    const mistakes = Array.isArray(body?.mistakes)
+    const rawAnswers = Array.isArray(body?.answers)
+      ? body.answers.slice(0, 200).map((item: any, idx: number) => {
+          const selected = String(item?.selected_answer ?? item?.selectedAnswer ?? '').slice(0, 300)
+          const correct = String(item?.correct_answer ?? item?.correctAnswer ?? '').slice(0, 300)
+          const isCorrect =
+            typeof item?.is_correct === 'boolean'
+              ? item.is_correct
+              : typeof item?.isCorrect === 'boolean'
+                ? item.isCorrect
+                : Boolean(selected && correct && selected === correct)
+          return {
+            number: Number.isInteger(Number(item?.number)) ? Number(item.number) : idx + 1,
+            question: String(item?.question ?? '').slice(0, 500),
+            selected_answer: selected,
+            correct_answer: correct,
+            is_correct: isCorrect,
+          }
+        })
+      : null
+
+    const rawMistakes = Array.isArray(body?.mistakes)
       ? body.mistakes.slice(0, 200).map((item: any, idx: number) => ({
           number: Number.isInteger(Number(item?.number)) ? Number(item.number) : idx + 1,
           question: String(item?.question ?? '').slice(0, 500),
           selected_answer: String(item?.selected_answer ?? item?.selectedAnswer ?? '').slice(0, 300),
           correct_answer: String(item?.correct_answer ?? item?.correctAnswer ?? '').slice(0, 300),
+          is_correct: false,
         }))
       : null
+
+    // Simpan seluruh rincian soal (benar & salah) jika tersedia; jika tidak, simpan mistakes saja.
+    const mistakes =
+      rawAnswers && rawAnswers.length > 0
+        ? rawAnswers
+        : rawMistakes
 
     if (!attemptId || !studentId) {
       return NextResponse.json({ error: 'Data sesi tidak lengkap.' }, { status: 400 })

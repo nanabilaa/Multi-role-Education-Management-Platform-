@@ -6,6 +6,7 @@ import {
   exportTableToExcel,
   exportTableToPdf,
   type ExportColumn,
+  type ExportSection,
   type ExportSummaryItem,
 } from '@/lib/export-document'
 
@@ -17,6 +18,7 @@ export default function ExportDocumentButtons({
   rows,
   summary,
   orientation,
+  extraSections,
   compact = false,
 }: {
   title: string
@@ -26,6 +28,7 @@ export default function ExportDocumentButtons({
   rows: Record<string, string | number | null | undefined>[]
   summary?: ExportSummaryItem[]
   orientation?: 'portrait' | 'landscape'
+  extraSections?: ExportSection[]
   compact?: boolean
 }) {
   const [busy, setBusy] = useState<'pdf' | 'excel' | null>(null)
@@ -34,7 +37,7 @@ export default function ExportDocumentButtons({
     if (busy || rows.length === 0) return
     setBusy('pdf')
     try {
-      await exportTableToPdf({ title, subtitle, filename, columns, rows, summary, orientation })
+      await exportTableToPdf({ title, subtitle, filename, columns, rows, summary, orientation, extraSections })
     } finally {
       setBusy(null)
     }
@@ -44,7 +47,7 @@ export default function ExportDocumentButtons({
     if (busy || rows.length === 0) return
     setBusy('excel')
     try {
-      await exportTableToExcel({ title, subtitle, filename, columns, rows, summary, orientation })
+      await exportTableToExcel({ title, subtitle, filename, columns, rows, summary, extraSections })
     } finally {
       setBusy(null)
     }
