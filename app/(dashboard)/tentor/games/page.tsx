@@ -1,21 +1,40 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Gamepad2, Trophy } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
+import { getAuthorizedClient } from '@/lib/authz'
 import GamesManager from './GamesManager'
 
 export const dynamic = 'force-dynamic'
 
 export default async function TentorGamesPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const auth = await getAuthorizedClient('tentor')
+  if (!auth) redirect('/unauthorized')
+  const { context, supabase } = auth
 
   const { data: games, error } = await supabase
     .from('learning_games')
-    .select('id, title, description, subject, class_level, is_published, created_at')
-    .eq('uploaded_by', user.id)
+    .select('id, title, description, subject, class_level, is_published, created_at, uploaded_by')
     .order('created_at', { ascending: false })
+
+  const uploaderIds = Array.from(
+    new Set((games ?? []).map((g: any) => g.uploaded_by).filter(Boolean))
+  ) as string[]
+
+  const uploaderMap = new Map<string, string>()
+  if (uploaderIds.length > 0) {
+    const { data: uploaders } = await supabase
+      .from('profiles')
+      .select('id, full_name')
+      .in('id', uploaderIds)
+    for (const u of uploaders ?? []) {
+      if (u.id) uploaderMap.set(String(u.id), u.full_name || 'Tentor')
+    }
+  }
+
+  const enrichedGames = (games ?? []).map((g: any) => ({
+    ...g,
+    uploader_name: g.uploaded_by ? uploaderMap.get(String(g.uploaded_by)) ?? 'Tentor' : 'Tentor',
+  }))
 
   if (error) {
     console.error('[TentorGamesPage]', error.message)
@@ -54,7 +73,7 @@ export default async function TentorGamesPage() {
           </div>
         )}
 
-        <GamesManager initialGames={games ?? []} />
+        <GamesManager initialGames={enrichedGames} currentUserId={context.userId} />
 
         <section className="rounded-3xl border border-blue-100 bg-blue-50 p-5">
           <h2 className="font-black text-blue-950">Cara mengirim skor ke CBS</h2>

@@ -11,9 +11,17 @@ type Game = {
   class_level: string | null
   is_published: boolean
   created_at: string
+  uploaded_by?: string | null
+  uploader_name?: string | null
 }
 
-export default function GamesManager({ initialGames }: { initialGames: Game[] }) {
+export default function GamesManager({
+  initialGames,
+  currentUserId,
+}: {
+  initialGames: Game[]
+  currentUserId: string
+}) {
   const [games, setGames] = useState(initialGames)
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
@@ -37,7 +45,10 @@ export default function GamesManager({ initialGames }: { initialGames: Game[] })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Upload gagal.')
 
-      setGames((current) => [result.game, ...current])
+      setGames((current) => [
+        { ...result.game, uploaded_by: currentUserId, uploader_name: 'Anda' },
+        ...current,
+      ])
       form.reset()
       setMessage('Quiz & TO berhasil diunggah dan langsung tersedia untuk siswa.')
     } catch (err) {
@@ -191,21 +202,28 @@ export default function GamesManager({ initialGames }: { initialGames: Game[] })
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(game.id)}
-                    disabled={deleting === game.id}
-                    aria-label={`Hapus ${game.title}`}
-                    className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                  >
-                    {deleting === game.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                  </button>
+                  {(!game.uploaded_by || game.uploaded_by === currentUserId) && (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(game.id)}
+                      disabled={deleting === game.id}
+                      aria-label={`Hapus ${game.title}`}
+                      className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                    >
+                      {deleting === game.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                    </button>
+                  )}
                 </div>
                 {game.description && <p className="mt-3 text-sm leading-6 text-slate-600">{game.description}</p>}
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
-                    {game.is_published ? 'Dipublikasikan' : 'Draft'}
-                  </span>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                      {game.is_published ? 'Dipublikasikan' : 'Draft'}
+                    </span>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      Oleh {game.uploaded_by === currentUserId ? 'Anda' : game.uploader_name || 'Tentor'}
+                    </span>
+                  </div>
                   <span className="text-xs text-slate-400">
                     {new Date(game.created_at).toLocaleDateString('id-ID')}
                   </span>
