@@ -159,7 +159,7 @@ export default function ModulesManager({
             <Upload className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-black text-slate-900">Unggah Modul HTML Baru</h2>
+            <h2 className="text-lg font-black text-slate-900">Unggah Modul Baru</h2>
             <p className="text-xs text-slate-500">
               Unggah file materi interaktif (.html / .htm, maksimal 2 MB) beserta kelas dan mata pelajaran.
             </p>
@@ -252,7 +252,7 @@ export default function ModulesManager({
               className="inline-flex items-center gap-2 rounded-xl bg-[#0B513B] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-900 disabled:opacity-50"
             >
               {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              {uploading ? 'Mengunggah...' : 'Simpan Modul HTML'}
+              {uploading ? 'Mengunggah...' : 'Simpan Modul'}
             </button>
           </div>
         </form>
@@ -262,7 +262,7 @@ export default function ModulesManager({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-emerald-800" />
-            <h2 className="text-lg font-black text-slate-900">Daftar Modul HTML</h2>
+            <h2 className="text-lg font-black text-slate-900">Daftar Modul</h2>
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">
               {filteredModules.length} / {modules.length}
             </span>
@@ -311,7 +311,7 @@ export default function ModulesManager({
           <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center">
             <BookOpen className="mx-auto h-9 w-9 text-slate-300" />
             <p className="mt-2 font-bold text-slate-700">
-              {modules.length === 0 ? 'Belum ada modul HTML' : 'Tidak ada modul yang sesuai filter'}
+              {modules.length === 0 ? 'Belum ada modul' : 'Tidak ada modul yang sesuai filter'}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               {modules.length === 0

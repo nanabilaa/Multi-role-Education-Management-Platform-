@@ -41,7 +41,7 @@ const menuItems = [
     icon: Gamepad2,
   },
   {
-    label: 'Modul HTML',
+    label: 'Modul',
     href: '/tentor/modul',
     icon: BookOpen,
   },

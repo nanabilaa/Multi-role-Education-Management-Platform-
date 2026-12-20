@@ -27,7 +27,7 @@ export default async function TentorModulesPage() {
             </div>
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/70">Tentor Portal</p>
-              <h1 className="text-2xl font-black sm:text-3xl">Modul HTML</h1>
+              <h1 className="text-2xl font-black sm:text-3xl">Modul</h1>
             </div>
           </div>
           <p className="mt-3 text-sm leading-6 text-white/80">

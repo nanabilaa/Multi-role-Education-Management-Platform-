@@ -33,7 +33,7 @@ export default async function TentorModuleViewerPage({
           href="/tentor/modul"
           className="inline-flex items-center gap-2 text-sm font-bold text-emerald-800 hover:underline"
         >
-          <ArrowLeft className="h-4 w-4" /> Kembali ke Daftar Modul HTML
+          <ArrowLeft className="h-4 w-4" /> Kembali ke Daftar Modul
         </Link>
 
         <section className="rounded-3xl border border-[#DDE9DB] bg-white p-5 sm:p-6">
@@ -44,7 +44,7 @@ export default async function TentorModuleViewerPage({
             <div>
               <h1 className="text-2xl font-black text-slate-900">{mod.title}</h1>
               <p className="mt-1 text-sm text-slate-500">
-                {[mod.class_level, mod.subject].filter(Boolean).join(' · ') || 'Modul HTML'}
+                {[mod.class_level, mod.subject].filter(Boolean).join(' · ') || 'Modul'}
               </p>
             </div>
           </div>
