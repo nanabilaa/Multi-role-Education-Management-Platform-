@@ -13,6 +13,7 @@ import {
   Package,
   BookOpen,
   FileSpreadsheet,
+  BellRing,
   Settings,
   HelpCircle,
   LogOut,
@@ -68,6 +69,11 @@ const navItems = [
     href: '/admin/kehadiran',
     label: 'Rekap Kehadiran',
     icon: FileSpreadsheet,
+  },
+  {
+    href: '/admin/notifikasi',
+    label: 'Kirim Notifikasi',
+    icon: BellRing,
   },
 ]
 

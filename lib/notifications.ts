@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import webpush from 'web-push'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export type NotificationType = 'tagihan' | 'jurnal' | 'game' | 'info'
@@ -87,9 +88,19 @@ async function getFirebaseAccessToken(creds: FirebaseServiceAccount): Promise<st
   return typeof data?.access_token === 'string' ? data.access_token : null
 }
 
+function getVapidConfig() {
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()
+  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim()
+  const subject =
+    process.env.VAPID_SUBJECT?.trim() || 'mailto:admin@bimbelcbs.my.id'
+
+  if (!publicKey || !privateKey) return null
+  return { publicKey, privateKey, subject }
+}
+
 /**
- * Menyimpan notifikasi ke tabel `notifications` dan mengirim push FCM ke semua
- * perangkat terdaftar milik user terkait (jika kredensial Firebase sudah dikonfigurasi).
+ * Menyimpan notifikasi ke tabel `notifications` dan mengirim push (Web Push + FCM)
+ * ke semua perangkat terdaftar milik user terkait.
  */
 export async function sendNotifications(items: NotifyPayload[]): Promise<void> {
   const validItems = items.filter((item) => item.userId && item.title && item.body)
@@ -112,76 +123,112 @@ export async function sendNotifications(items: NotifyPayload[]): Promise<void> {
       console.error('[Notifications] DB insert error:', insertError.message)
     }
 
-    const creds = getFirebaseCredentials()
-    if (!creds) return
-
     const userIds = Array.from(new Set(validItems.map((item) => item.userId)))
     const { data: tokenRows, error: tokenError } = await supabase
       .from('push_tokens')
-      .select('id, user_id, token')
+      .select('id, user_id, token, platform')
       .in('user_id', userIds)
 
     if (tokenError || !tokenRows || tokenRows.length === 0) return
 
-    const accessToken = await getFirebaseAccessToken(creds)
-    if (!accessToken) return
+    const webTokensByUser = new Map<string, Array<{ id: string; token: string }>>()
+    const nativeTokensByUser = new Map<string, Array<{ id: string; token: string }>>()
 
-    const tokensByUser = new Map<string, Array<{ id: string; token: string }>>()
     for (const row of tokenRows) {
-      const list = tokensByUser.get(row.user_id) ?? []
+      const targetMap = row.platform === 'web' ? webTokensByUser : nativeTokensByUser
+      const list = targetMap.get(row.user_id) ?? []
       list.push({ id: row.id, token: row.token })
-      tokensByUser.set(row.user_id, list)
+      targetMap.set(row.user_id, list)
     }
 
     const staleTokenIds: string[] = []
-    const fcmUrl = `https://fcm.googleapis.com/v1/projects/${creds.projectId}/messages:send`
 
-    await Promise.all(
-      validItems.flatMap((item) => {
-        const userTokens = tokensByUser.get(item.userId) ?? []
-        return userTokens.map(async ({ id, token }) => {
-          try {
-            const res = await fetch(fcmUrl, {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${accessToken}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                message: {
-                  token,
-                  notification: {
-                    title: item.title,
-                    body: item.body,
-                  },
-                  data: {
-                    type: item.type ?? 'info',
-                    link: item.link ?? '/ortu/dashboard',
-                  },
-                  android: {
-                    priority: 'HIGH',
-                    notification: {
-                      channel_id: 'cbs_default',
-                      click_action: 'FCM_PLUGIN_ACTIVITY',
-                    },
-                  },
-                },
-              }),
-            })
-
-            if (!res.ok) {
-              const errBody = await res.json().catch(() => null)
-              const errCode = errBody?.error?.details?.[0]?.errorCode || errBody?.error?.status
-              if (errCode === 'UNREGISTERED' || errCode === 'INVALID_ARGUMENT' || res.status === 404) {
+    // 1. Web Push (PWA)
+    const vapid = getVapidConfig()
+    if (vapid && webTokensByUser.size > 0) {
+      webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey)
+      await Promise.all(
+        validItems.flatMap((item) => {
+          const userTokens = webTokensByUser.get(item.userId) ?? []
+          return userTokens.map(async ({ id, token }) => {
+            try {
+              const subscription = JSON.parse(token)
+              await webpush.sendNotification(
+                subscription,
+                JSON.stringify({
+                  title: item.title,
+                  body: item.body,
+                  link: item.link ?? '/ortu/dashboard',
+                  tag: `cbs-${item.type ?? 'info'}`,
+                })
+              )
+            } catch (err: any) {
+              const statusCode = Number(err?.statusCode || 0)
+              if (statusCode === 404 || statusCode === 410) {
                 staleTokenIds.push(id)
+              } else {
+                console.error('[Notifications] Web Push send error:', err?.message || err)
               }
             }
-          } catch (err) {
-            console.error('[Notifications] FCM send error:', err)
-          }
+          })
         })
-      })
-    )
+      )
+    }
+
+    // 2. Native FCM (Capacitor Android/iOS)
+    const creds = getFirebaseCredentials()
+    if (creds && nativeTokensByUser.size > 0) {
+      const accessToken = await getFirebaseAccessToken(creds)
+      if (accessToken) {
+        const fcmUrl = `https://fcm.googleapis.com/v1/projects/${creds.projectId}/messages:send`
+        await Promise.all(
+          validItems.flatMap((item) => {
+            const userTokens = nativeTokensByUser.get(item.userId) ?? []
+            return userTokens.map(async ({ id, token }) => {
+              try {
+                const res = await fetch(fcmUrl, {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                    message: {
+                      token,
+                      notification: {
+                        title: item.title,
+                        body: item.body,
+                      },
+                      data: {
+                        type: item.type ?? 'info',
+                        link: item.link ?? '/ortu/dashboard',
+                      },
+                      android: {
+                        priority: 'HIGH',
+                        notification: {
+                          channel_id: 'cbs_default',
+                          click_action: 'FCM_PLUGIN_ACTIVITY',
+                        },
+                      },
+                    },
+                  }),
+                })
+
+                if (!res.ok) {
+                  const errBody = await res.json().catch(() => null)
+                  const errCode = errBody?.error?.details?.[0]?.errorCode || errBody?.error?.status
+                  if (errCode === 'UNREGISTERED' || errCode === 'INVALID_ARGUMENT' || res.status === 404) {
+                    staleTokenIds.push(id)
+                  }
+                }
+              } catch (err) {
+                console.error('[Notifications] FCM send error:', err)
+              }
+            })
+          })
+        )
+      }
+    }
 
     if (staleTokenIds.length > 0) {
       await supabase.from('push_tokens').delete().in('id', staleTokenIds)
