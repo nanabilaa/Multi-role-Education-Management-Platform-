@@ -97,7 +97,7 @@
       const isCorrect = selected === current.answer;
       const entry = {
         number: index + 1,
-        question: current.question,
+        question: current.q || current.question || "",
         selected_answer: current.choices[selected],
         correct_answer: current.choices[current.answer],
         is_correct: isCorrect,

@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import ExportDocumentButtons from '@/components/ui/ExportDocumentButtons'
 import EssayReviewQueue, { type PendingEssayAttempt } from '@/components/tentor/EssayReviewQueue'
+import { extractQuestionsFromHtml, type ParsedQuizQuestion } from '@/lib/learning-games-questions'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,7 +32,7 @@ export default async function TentorLearningGamesLeaderboardPage({
 
   let recentQuery = admin
     .from('learning_game_attempts')
-    .select('id, score, total_questions, wrong_count, mistakes, essay_answers, finished_at, game:learning_games(title), student:siswa(kode_siswa, nama, kelas)')
+    .select('id, game_id, score, total_questions, wrong_count, mistakes, essay_answers, finished_at, game:learning_games(id, title, storage_path), student:siswa(kode_siswa, nama, kelas)')
     .eq('status', 'completed')
     .order('finished_at', { ascending: false })
     .limit(50)
@@ -65,8 +66,81 @@ export default async function TentorLearningGamesLeaderboardPage({
 
   const selectedGame = (gamesList ?? []).find((g: any) => g.id === selectedGameId) ?? null
 
-  const detailQuestionRows: Record<string, string | number>[] = []
+  // Muat daftar pertanyaan dari HTML kuis untuk melengkapi soal yang dijawab benar
+  // pada pengerjaan yang hanya menyimpan daftar `mistakes`.
+  const parsedQuestionsByGame = new Map<string, ParsedQuizQuestion[]>()
+  const storagePathsToFetch = new Map<string, string>()
   for (const attempt of (recentAttempts as any[]) ?? []) {
+    const game = Array.isArray(attempt.game) ? attempt.game[0] : attempt.game
+    const rawMistakes = Array.isArray(attempt.mistakes) ? attempt.mistakes : []
+    const hasExplicitCorrect = rawMistakes.some((m: any) => m.is_correct === true)
+    if (!hasExplicitCorrect && game?.id && game?.storage_path && !storagePathsToFetch.has(game.id)) {
+      storagePathsToFetch.set(String(game.id), String(game.storage_path))
+    }
+  }
+
+  await Promise.all(
+    Array.from(storagePathsToFetch.entries()).map(async ([gameId, storagePath]) => {
+      try {
+        const { data: file } = await admin.storage.from('learning-games').download(storagePath)
+        if (!file) return
+        const html = await file.text()
+        const parsed = extractQuestionsFromHtml(html)
+        if (parsed.length > 0) {
+          parsedQuestionsByGame.set(gameId, parsed)
+        }
+      } catch {
+        // Abaikan jika file HTML tidak bisa diunduh/diurai.
+      }
+    })
+  )
+
+  const resolvedAttempts = ((recentAttempts as any[]) ?? []).map((attempt) => {
+    const game = Array.isArray(attempt.game) ? attempt.game[0] : attempt.game
+    const rawMistakes = Array.isArray(attempt.mistakes) ? attempt.mistakes : []
+    const hasExplicitCorrect = rawMistakes.some((m: any) => m.is_correct === true)
+    const parsedQuestions = game?.id ? parsedQuestionsByGame.get(String(game.id)) : undefined
+
+    if (!hasExplicitCorrect && parsedQuestions && parsedQuestions.length > 0) {
+      const wrongByNumber = new Map<number, any>()
+      for (const m of rawMistakes) {
+        const num = Number(m?.number)
+        if (Number.isInteger(num) && num > 0) {
+          wrongByNumber.set(num, m)
+        }
+      }
+
+      const fullItems = parsedQuestions.map((q) => {
+        const wrong = wrongByNumber.get(q.number)
+        if (wrong) {
+          return {
+            number: q.number,
+            question: wrong.question || q.question,
+            selected_answer: wrong.selected_answer || '-',
+            correct_answer: wrong.correct_answer || q.correctAnswer || '-',
+            is_correct: false,
+          }
+        }
+        return {
+          number: q.number,
+          question: q.question,
+          selected_answer: q.correctAnswer || '-',
+          correct_answer: q.correctAnswer || '-',
+          is_correct: true,
+        }
+      })
+
+      return { ...attempt, resolvedItems: fullItems }
+    }
+
+    const sorted = [...rawMistakes].sort(
+      (a: any, b: any) => Number(a?.number ?? 0) - Number(b?.number ?? 0)
+    )
+    return { ...attempt, resolvedItems: sorted }
+  })
+
+  const detailQuestionRows: Record<string, string | number>[] = []
+  for (const attempt of resolvedAttempts) {
     const student = Array.isArray(attempt.student) ? attempt.student[0] : attempt.student
     const game = Array.isArray(attempt.game) ? attempt.game[0] : attempt.game
     const siswaLabel = `${student?.kode_siswa ? `${student.kode_siswa} · ` : ''}${student?.nama ?? 'Siswa'}`
@@ -74,14 +148,11 @@ export default async function TentorLearningGamesLeaderboardPage({
     const quizTitle = game?.title ?? 'Quiz & TO'
     const skorLabel = attempt.score ?? '-'
 
-    const rawMistakes = Array.isArray(attempt.mistakes) ? attempt.mistakes : []
-    const mistakes = [...rawMistakes].sort(
-      (a: any, b: any) => Number(a?.number ?? 0) - Number(b?.number ?? 0)
-    )
+    const items = Array.isArray(attempt.resolvedItems) ? attempt.resolvedItems : []
     const essays = Array.isArray(attempt.essay_answers) ? attempt.essay_answers : []
-    const hasExplicitCorrect = mistakes.some((m: any) => m.is_correct === true)
+    const hasExplicitCorrect = items.some((m: any) => m.is_correct === true)
 
-    for (const m of mistakes) {
+    for (const m of items) {
       const isCorrect = m.is_correct === true
       detailQuestionRows.push({
         siswa: siswaLabel,
@@ -98,9 +169,9 @@ export default async function TentorLearningGamesLeaderboardPage({
 
     if (!hasExplicitCorrect && attempt.total_questions != null) {
       const totalQ = Number(attempt.total_questions)
-      const wrongQ = Number(attempt.wrong_count ?? mistakes.length)
+      const wrongQ = Number(attempt.wrong_count ?? items.length)
       const correctQ = Math.max(0, totalQ - wrongQ)
-      if (correctQ > 0 && mistakes.length > 0) {
+      if (correctQ > 0 && items.length > 0) {
         detailQuestionRows.push({
           siswa: siswaLabel,
           kelas: kelasLabel,
@@ -130,7 +201,7 @@ export default async function TentorLearningGamesLeaderboardPage({
       })
     }
 
-    if (mistakes.length === 0 && essays.length === 0) {
+    if (items.length === 0 && essays.length === 0) {
       const totalQ = attempt.total_questions != null ? Number(attempt.total_questions) : null
       const wrongQ = attempt.wrong_count != null ? Number(attempt.wrong_count) : 0
       detailQuestionRows.push({
@@ -324,10 +395,10 @@ export default async function TentorLearningGamesLeaderboardPage({
             <p className="p-6 text-sm text-slate-500">Belum ada riwayat pengerjaan siswa.</p>
           ) : (
             <div className="divide-y divide-slate-100">
-              {(recentAttempts as any[]).map((attempt) => {
+              {resolvedAttempts.map((attempt) => {
                 const student = Array.isArray(attempt.student) ? attempt.student[0] : attempt.student
                 const game = Array.isArray(attempt.game) ? attempt.game[0] : attempt.game
-                const mistakes = Array.isArray(attempt.mistakes) ? attempt.mistakes : []
+                const mistakes = Array.isArray(attempt.resolvedItems) ? attempt.resolvedItems : []
                 return (
                   <details key={attempt.id} className="group p-5">
                     <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2">
