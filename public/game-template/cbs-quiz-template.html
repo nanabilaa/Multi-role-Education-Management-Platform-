@@ -47,6 +47,7 @@
     let score = 0;
     let selected = null;
     const mistakes = [];
+    const answers = [];
 
     const questionEl = document.getElementById("question");
     const choicesEl = document.getElementById("choices");
@@ -93,15 +94,19 @@
     nextButton.addEventListener("click", () => {
       if (selected === null) return;
       const current = questions[index];
-      if (selected === current.answer) {
+      const isCorrect = selected === current.answer;
+      const entry = {
+        number: index + 1,
+        question: current.question,
+        selected_answer: current.choices[selected],
+        correct_answer: current.choices[current.answer],
+        is_correct: isCorrect,
+      };
+      answers.push(entry);
+      if (isCorrect) {
         score += 10;
       } else {
-        mistakes.push({
-          number: index + 1,
-          question: current.question,
-          selected_answer: current.choices[selected],
-          correct_answer: current.choices[current.answer],
-        });
+        mistakes.push(entry);
       }
       index += 1;
 
@@ -122,6 +127,7 @@
           totalQuestions: questions.length,
           wrongCount: mistakes.length,
           mistakes,
+          answers,
         },
         "*"
       );

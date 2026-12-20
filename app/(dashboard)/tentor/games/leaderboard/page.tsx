@@ -74,8 +74,12 @@ export default async function TentorLearningGamesLeaderboardPage({
     const quizTitle = game?.title ?? 'Quiz & TO'
     const skorLabel = attempt.score ?? '-'
 
-    const mistakes = Array.isArray(attempt.mistakes) ? attempt.mistakes : []
+    const rawMistakes = Array.isArray(attempt.mistakes) ? attempt.mistakes : []
+    const mistakes = [...rawMistakes].sort(
+      (a: any, b: any) => Number(a?.number ?? 0) - Number(b?.number ?? 0)
+    )
     const essays = Array.isArray(attempt.essay_answers) ? attempt.essay_answers : []
+    const hasExplicitCorrect = mistakes.some((m: any) => m.is_correct === true)
 
     for (const m of mistakes) {
       const isCorrect = m.is_correct === true
@@ -90,6 +94,25 @@ export default async function TentorLearningGamesLeaderboardPage({
         jawaban: m.selected_answer || '-',
         kunci: m.correct_answer || '-',
       })
+    }
+
+    if (!hasExplicitCorrect && attempt.total_questions != null) {
+      const totalQ = Number(attempt.total_questions)
+      const wrongQ = Number(attempt.wrong_count ?? mistakes.length)
+      const correctQ = Math.max(0, totalQ - wrongQ)
+      if (correctQ > 0 && mistakes.length > 0) {
+        detailQuestionRows.push({
+          siswa: siswaLabel,
+          kelas: kelasLabel,
+          quiz: quizTitle,
+          skor: skorLabel,
+          status: `Benar (${correctQ} soal)`,
+          nomor: '-',
+          pertanyaan: `${correctQ} dari ${totalQ} soal lainnya dijawab benar oleh siswa`,
+          jawaban: 'Sesuai kunci jawaban',
+          kunci: '-',
+        })
+      }
     }
 
     for (const e of essays) {

@@ -39,11 +39,17 @@ window.addEventListener("message", (event) => {
 Ketika permainan selesai, kirim skor akhir sebagai bilangan bulat non-negatif:
 
 ```js
-function finishGame(finalScore) {
+function finishGame(finalScore, details = {}) {
   window.parent.postMessage(
     {
       type: "CBS_GAME_FINISHED",
-      score: Math.round(finalScore)
+      score: Math.round(finalScore),
+      totalQuestions: details.totalQuestions,
+      wrongCount: details.wrongCount,
+      // Kirim seluruh soal (benar & salah) di `answers` agar tampil lengkap di leaderboard & PDF:
+      // [{ number: 1, question: "...", selected_answer: "...", correct_answer: "...", is_correct: true }]
+      answers: details.answers,
+      mistakes: details.mistakes,
     },
     "*"
   );
