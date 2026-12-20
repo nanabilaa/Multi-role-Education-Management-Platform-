@@ -192,12 +192,14 @@ export default function AdminSettingsPage() {
 
           supabase.from('app_settings').select('key, value'),
 
-          supabase
-            .from('tentor_members')
-            .select(
-              'id, nama, phone, email, mapel, aktif, catatan, created_at, updated_at'
-            )
-            .order('created_at', { ascending: false }),
+          fetch('/api/admin/tentors')
+            .then(async (res) => {
+              const payload = await res.json().catch(() => ({}))
+              if (!res.ok) {
+                return { data: null, error: { message: payload?.error || 'Gagal menyinkronkan tentor.' } }
+              }
+              return { data: payload?.tentors || [], error: null }
+            }),
         ])
 
         const errors: string[] = []

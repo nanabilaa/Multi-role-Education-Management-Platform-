@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleContext } from '@/lib/authz'
+import { getSyncedTentorAccounts } from '@/lib/tentors'
 
 export async function GET() {
   const context = await getRoleContext()
@@ -51,11 +52,7 @@ export async function GET() {
       .eq('aktif', true)
       .order('nama', { ascending: true }),
 
-    supabase
-      .from('profiles')
-      .select('id, full_name, role')
-      .eq('role', 'tentor')
-      .order('full_name', { ascending: true }),
+    getSyncedTentorAccounts(supabase),
 
     supabase
       .from('transaksi_dana')
@@ -66,7 +63,7 @@ export async function GET() {
   const firstError =
     sppRes.error?.message ||
     siswaRes.error?.message ||
-    tentorRes.error?.message ||
+    tentorRes.error ||
     transaksiRes.error?.message
 
   if (firstError) {

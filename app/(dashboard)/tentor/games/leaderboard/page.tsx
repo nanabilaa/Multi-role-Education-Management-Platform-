@@ -35,9 +35,20 @@ export default async function TentorLearningGamesLeaderboardPage({
   if (!user) redirect('/login')
 
   const rawGameId = String(searchParams?.gameId || '').trim()
-  const selectedGameId = UUID_RE.test(rawGameId) ? rawGameId : null
+  const requestedGameId = UUID_RE.test(rawGameId) ? rawGameId : null
 
   const admin = createAdminClient()
+
+  const { data: gamesList } = await admin
+    .from('learning_games')
+    .select('id, title, subject, class_level')
+    .order('created_at', { ascending: false })
+
+  const selectedGame =
+    (gamesList ?? []).find((g: any) => g.id === requestedGameId) ??
+    (gamesList ?? [])[0] ??
+    null
+  const selectedGameId: string | null = selectedGame?.id ?? null
 
   let recentQuery = admin
     .from('learning_game_attempts')
@@ -59,21 +70,14 @@ export default async function TentorLearningGamesLeaderboardPage({
   }
 
   const [
-    { data: gamesList },
     { data, error },
     { data: recentAttempts, error: recentError },
     { data: pendingEssays, error: pendingError },
   ] = await Promise.all([
-    admin
-      .from('learning_games')
-      .select('id, title, subject, class_level')
-      .order('created_at', { ascending: false }),
-    getLearningGameLeaderboard(admin, selectedGameId),
+    selectedGameId ? getLearningGameLeaderboard(admin, selectedGameId) : Promise.resolve({ data: [], error: null }),
     recentQuery,
     pendingQuery,
   ])
-
-  const selectedGame = (gamesList ?? []).find((g: any) => g.id === selectedGameId) ?? null
 
   // Muat daftar pertanyaan dari HTML kuis untuk melengkapi soal yang dijawab benar
   // pada pengerjaan yang hanya menyimpan daftar `mistakes`.
@@ -363,16 +367,6 @@ export default async function TentorLearningGamesLeaderboardPage({
               Pilih Leaderboard per Quiz &amp; TO
             </p>
             <div className="flex flex-wrap gap-2">
-              <Link
-                href="/tentor/games/leaderboard"
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                  !selectedGameId
-                    ? 'bg-[#0B513B] text-white'
-                    : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                Semua Quiz &amp; TO
-              </Link>
               {(gamesList ?? []).map((g: any) => (
                 <Link
                   key={g.id}
