@@ -6,12 +6,21 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import ExportDocumentButtons from '@/components/ui/ExportDocumentButtons'
 import EssayReviewQueue, { type PendingEssayAttempt } from '@/components/tentor/EssayReviewQueue'
 import { extractQuestionsFromHtml, type ParsedQuizQuestion } from '@/lib/learning-games-questions'
+import { getLearningGameLeaderboard } from '@/lib/learning-games-leaderboard'
 
 export const dynamic = 'force-dynamic'
 
 function formatDuration(value: number | null) {
   const seconds = Math.max(0, Number(value || 0))
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function normalizeQuestionText(value: unknown): string {
+  return String(value ?? '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -59,7 +68,7 @@ export default async function TentorLearningGamesLeaderboardPage({
       .from('learning_games')
       .select('id, title, subject, class_level')
       .order('created_at', { ascending: false }),
-    supabase.rpc('get_learning_game_leaderboard', { p_game_id: selectedGameId }),
+    getLearningGameLeaderboard(admin, selectedGameId),
     recentQuery,
     pendingQuery,
   ])
@@ -102,16 +111,22 @@ export default async function TentorLearningGamesLeaderboardPage({
     const parsedQuestions = game?.id ? parsedQuestionsByGame.get(String(game.id)) : undefined
 
     if (!hasExplicitCorrect && parsedQuestions && parsedQuestions.length > 0) {
+      const wrongByQuestion = new Map<string, any>()
       const wrongByNumber = new Map<number, any>()
       for (const m of rawMistakes) {
+        const qKey = normalizeQuestionText(m?.question)
+        if (qKey && !wrongByQuestion.has(qKey)) {
+          wrongByQuestion.set(qKey, m)
+        }
         const num = Number(m?.number)
-        if (Number.isInteger(num) && num > 0) {
+        if (Number.isInteger(num) && num > 0 && !wrongByNumber.has(num)) {
           wrongByNumber.set(num, m)
         }
       }
 
       const fullItems = parsedQuestions.map((q) => {
-        const wrong = wrongByNumber.get(q.number)
+        const qKey = normalizeQuestionText(q.question)
+        const wrong = (qKey ? wrongByQuestion.get(qKey) : undefined) ?? wrongByNumber.get(q.number)
         if (wrong) {
           return {
             number: q.number,
@@ -256,17 +271,25 @@ export default async function TentorLearningGamesLeaderboardPage({
                 { header: 'Nama Siswa', key: 'nama' },
                 { header: 'Kelas', key: 'kelas' },
                 { header: 'Total Skor', key: 'skor', align: 'right' },
+                { header: 'Benar', key: 'benar', align: 'right' },
                 { header: 'Salah', key: 'salah', align: 'right' },
                 { header: 'Waktu', key: 'waktu', align: 'right' },
               ]}
-              rows={((data as any[]) ?? []).map((row, idx) => ({
-                peringkat: idx + 1,
-                nama: row.student_name,
-                kelas: row.class_name,
-                skor: row.score,
-                salah: row.total_questions != null && Number(row.total_questions) > 0 ? `${row.wrong_count ?? 0}/${row.total_questions}` : '-',
-                waktu: formatDuration(row.duration_seconds),
-              }))}
+              rows={((data as any[]) ?? []).map((row, idx) => {
+                const hasTotal = row.total_questions != null && Number(row.total_questions) > 0
+                const totalQ = Number(row.total_questions ?? 0)
+                const wrongQ = Number(row.wrong_count ?? 0)
+                const correctQ = Math.max(0, totalQ - wrongQ)
+                return {
+                  peringkat: idx + 1,
+                  nama: row.student_name,
+                  kelas: row.class_name,
+                  skor: row.score,
+                  benar: hasTotal ? `${correctQ}/${totalQ}` : '-',
+                  salah: hasTotal ? `${wrongQ}/${totalQ}` : '-',
+                  waktu: formatDuration(row.duration_seconds),
+                }
+              })}
               extraSections={
                 detailQuestionRows.length > 0
                   ? [
@@ -324,7 +347,7 @@ export default async function TentorLearningGamesLeaderboardPage({
                       : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  {g.title}
+                  {g.title}{g.subject ? ` · ${g.subject}` : ''}
                 </Link>
               ))}
             </div>
@@ -354,25 +377,33 @@ export default async function TentorLearningGamesLeaderboardPage({
                     <th className="px-5 py-4">Nama siswa</th>
                     <th className="px-5 py-4">Kelas</th>
                     <th className="px-5 py-4 text-right">Total skor</th>
+                    <th className="px-5 py-4 text-right">Benar</th>
                     <th className="px-5 py-4 text-right">Salah</th>
                     <th className="px-5 py-4 text-right">Total waktu</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(data as any[]).map((row, index) => (
+                  {(data as any[]).map((row, index) => {
+                    const hasTotal = row.total_questions != null && Number(row.total_questions) > 0
+                    const totalQ = Number(row.total_questions ?? 0)
+                    const wrongQ = Number(row.wrong_count ?? 0)
+                    const correctQ = Math.max(0, totalQ - wrongQ)
+                    return (
                     <tr key={row.student_id} className="border-t border-slate-100">
                       <td className="px-5 py-4 font-black text-slate-500">{index + 1}</td>
                       <td className="px-5 py-4 font-bold text-slate-800">{row.student_name}</td>
                       <td className="px-5 py-4 text-slate-500">{row.class_name}</td>
                       <td className="px-5 py-4 text-right font-black text-emerald-800">{row.score}</td>
+                      <td className="px-5 py-4 text-right font-semibold text-emerald-700">
+                        {hasTotal ? `${correctQ}/${totalQ}` : '-'}
+                      </td>
                       <td className="px-5 py-4 text-right text-slate-600">
-                        {row.total_questions != null && Number(row.total_questions) > 0
-                          ? `${row.wrong_count ?? 0}/${row.total_questions}`
-                          : '-'}
+                        {hasTotal ? `${wrongQ}/${totalQ}` : '-'}
                       </td>
                       <td className="px-5 py-4 text-right text-slate-500">{formatDuration(row.duration_seconds)}</td>
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -414,9 +445,14 @@ export default async function TentorLearningGamesLeaderboardPage({
                       <div className="flex items-center gap-2 text-xs font-bold">
                         <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">Skor: {attempt.score}</span>
                         {attempt.total_questions != null && (
-                          <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-700">
-                            Salah: {attempt.wrong_count ?? mistakes.length} / {attempt.total_questions}
-                          </span>
+                          <>
+                            <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">
+                              Benar: {Math.max(0, Number(attempt.total_questions) - Number(attempt.wrong_count ?? mistakes.length))} / {attempt.total_questions}
+                            </span>
+                            <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-700">
+                              Salah: {attempt.wrong_count ?? mistakes.length} / {attempt.total_questions}
+                            </span>
+                          </>
                         )}
                         <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
                       </div>

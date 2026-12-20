@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import {
+  BookOpen,
   CalendarDays,
   ClipboardList,
   FileText,
@@ -38,6 +39,11 @@ const menuItems = [
     label: 'Quiz & TO',
     href: '/tentor/games',
     icon: Gamepad2,
+  },
+  {
+    label: 'Modul HTML',
+    href: '/tentor/modul',
+    icon: BookOpen,
   },
   {
   label: 'Perkembangan',

@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { redirect, notFound } from 'next/navigation'
 import { ArrowLeft, Gamepad2, Trophy } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getLearningGameLeaderboard } from '@/lib/learning-games-leaderboard'
 import GamePlayer from '../GamePlayer'
 
 export const dynamic = 'force-dynamic'
@@ -48,9 +50,7 @@ export default async function PlayLearningGamePage({
 
   if (!selectedStudent) redirect('/ortu/games')
 
-  const { data: leaderboard } = await supabase.rpc('get_learning_game_leaderboard', {
-    p_game_id: game.id,
-  })
+  const { data: leaderboard } = await getLearningGameLeaderboard(createAdminClient(), game.id)
 
   return (
     <main className="min-h-screen bg-[#F5F7FA] px-4 py-6 sm:px-6 lg:px-8">

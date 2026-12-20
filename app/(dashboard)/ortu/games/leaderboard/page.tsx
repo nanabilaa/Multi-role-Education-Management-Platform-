@@ -3,8 +3,11 @@ import { redirect } from 'next/navigation'
 import { AlertCircle, ArrowLeft, ChevronDown, Medal, Trophy } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getLearningGameLeaderboard } from '@/lib/learning-games-leaderboard'
 
 export const dynamic = 'force-dynamic'
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function formatDuration(value: number | null) {
   const seconds = Math.max(0, Number(value || 0))
@@ -12,27 +15,48 @@ function formatDuration(value: number | null) {
   return `${minutes}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-export default async function LearningGamesLeaderboardPage() {
+export default async function LearningGamesLeaderboardPage({
+  searchParams,
+}: {
+  searchParams?: { gameId?: string }
+}) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
+  const rawGameId = String(searchParams?.gameId || '').trim()
+  const selectedGameId = UUID_RE.test(rawGameId) ? rawGameId : null
+
   const admin = createAdminClient()
-  const [{ data, error }, { data: myStudents }, { data: myAttempts }] = await Promise.all([
-    supabase.rpc('get_learning_game_leaderboard', { p_game_id: null }),
+
+  let attemptsQuery = admin
+    .from('learning_game_attempts')
+    .select('id, game_id, student_id, score, duration_seconds, total_questions, wrong_count, mistakes, finished_at, game:learning_games(title), student:siswa(kode_siswa, nama, kelas)')
+    .eq('account_id', user.id)
+    .eq('status', 'completed')
+    .order('finished_at', { ascending: false })
+    .limit(20)
+
+  if (selectedGameId) {
+    attemptsQuery = attemptsQuery.eq('game_id', selectedGameId)
+  }
+
+  const [{ data: gamesList }, { data, error }, { data: myStudents }, { data: myAttempts }] = await Promise.all([
+    admin
+      .from('learning_games')
+      .select('id, title, subject, class_level')
+      .eq('is_published', true)
+      .order('created_at', { ascending: false }),
+    getLearningGameLeaderboard(admin, selectedGameId),
     admin
       .from('siswa')
       .select('id, kode_siswa, nama, kelas')
       .eq('ortu_id', user.id)
       .order('nama', { ascending: true }),
-    admin
-      .from('learning_game_attempts')
-      .select('id, game_id, student_id, score, duration_seconds, total_questions, wrong_count, mistakes, finished_at, game:learning_games(title), student:siswa(kode_siswa, nama, kelas)')
-      .eq('account_id', user.id)
-      .eq('status', 'completed')
-      .order('finished_at', { ascending: false })
-      .limit(20),
+    attemptsQuery,
   ])
+
+  const selectedGame = (gamesList ?? []).find((g: any) => g.id === selectedGameId) ?? null
 
   const myStudentIds = new Set((myStudents ?? []).map((s) => s.id))
 
@@ -50,18 +74,57 @@ export default async function LearningGamesLeaderboardPage() {
             </div>
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/70">Papan Peringkat</p>
-              <h1 className="text-2xl font-black sm:text-3xl">Leaderboard CBS</h1>
+              <h1 className="text-2xl font-black sm:text-3xl">
+                {selectedGame ? `Leaderboard: ${selectedGame.title}` : 'Leaderboard CBS'}
+              </h1>
             </div>
           </div>
           <p className="mt-3 text-sm leading-6 text-white/80">
-            Peringkat dihitung dari akumulasi skor terbaik setiap siswa pada setiap Quiz &amp; TO.
+            {selectedGame
+              ? 'Peringkat dihitung dari skor terbaik setiap siswa khusus untuk Quiz & TO ini.'
+              : 'Peringkat dihitung dari akumulasi skor terbaik setiap siswa pada setiap Quiz & TO.'}
           </p>
         </section>
+
+        {(gamesList ?? []).length > 0 && (
+          <section className="rounded-3xl border border-[#DDE7E2] bg-white p-4 shadow-sm">
+            <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+              Pilih Leaderboard per Quiz &amp; TO
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/ortu/games/leaderboard"
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  !selectedGameId
+                    ? 'bg-[#0B513B] text-white'
+                    : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Semua Quiz &amp; TO
+              </Link>
+              {(gamesList ?? []).map((g: any) => (
+                <Link
+                  key={g.id}
+                  href={`/ortu/games/leaderboard?gameId=${g.id}`}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    selectedGameId === g.id
+                      ? 'bg-[#0B513B] text-white'
+                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {g.title}{g.subject ? ` · ${g.subject}` : ''}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="overflow-hidden rounded-3xl border border-[#DDE7E2] bg-white shadow-sm">
           <div className="flex items-center gap-2 border-b border-slate-100 p-5">
             <Medal className="h-5 w-5 text-amber-600" />
-            <h2 className="font-black text-slate-900">Peringkat keseluruhan</h2>
+            <h2 className="font-black text-slate-900">
+              {selectedGame ? `Peringkat ${selectedGame.title}` : 'Peringkat keseluruhan'}
+            </h2>
           </div>
 
           {error ? (
